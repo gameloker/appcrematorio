@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,6 +14,8 @@ import {
   Globe,
   Loader2,
   Check,
+  FileText,
+  Share2,
 } from "lucide-react";
 import PetMemoriesLogo from "@/components/PetMemoriesLogo";
 import { BRAND } from "@/lib/constants";
@@ -29,16 +31,124 @@ export default function ActaPrintView({ initialActa, canEdit }) {
   const router = useRouter();
   const [acta, setActa] = useState(initialActa);
   const [toggling, setToggling] = useState(false);
+  const [sharingPdf, setSharingPdf] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState("");
+  const pdfFileRef = useRef(null);
 
+  const folioStr = formatFolio(acta.folio);
+  const pdfUrl = `/api/actas/${acta.id}/pdf`;
+  const pdfDownloadUrl = `${pdfUrl}?download=1`;
+  const pdfFilename = `Acta-PetMemories-${folioStr}.pdf`;
   const whatsappUrl = buildWhatsAppLink(acta);
   const isAnulada = acta.estado === "ANULADA";
+
+  // Precargar el PDF para que en iOS Safari navigator.share() se invoque sin await
+  // (evitando que el navegador bloquee la hoja de compartir por expiración del gesto).
+  useEffect(() => {
+    const controller = new AbortController();
+    pdfFileRef.current = null;
+
+    async function prefetchPdf() {
+      try {
+        const res = await fetch(pdfUrl, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        pdfFileRef.current = new File([blob], pdfFilename, {
+          type: "application/pdf",
+        });
+      } catch {
+        // Si falla la precarga, se reintentará al tocar "Enviar PDF"
+      }
+    }
+
+    prefetchPdf();
+    return () => controller.abort();
+  }, [pdfUrl, pdfFilename, acta.estado, acta.updatedAt]);
+
+  function triggerDownload() {
+    const link = document.createElement("a");
+    link.href = pdfDownloadUrl;
+    link.download = pdfFilename;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  function handleShareFileSync(file) {
+    if (!navigator.canShare?.({ files: [file] })) {
+      triggerDownload();
+      return;
+    }
+
+    navigator
+      .share({
+        files: [file],
+        title: `Acta PetMemories N°${folioStr}`,
+        text: `Acta de Recepción Mascota N°${folioStr} — ${acta.mascotaNombre}`,
+      })
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
+        setPdfNotice(
+          "No se pudo abrir el menú de compartir. Toca \"Ver PDF\" para abrirlo o enviarlo por WhatsApp."
+        );
+      });
+  }
+
+  async function handleSendPdf() {
+    setPdfNotice("");
+
+    // Ruta síncrona (clave en iOS Safari / PWA)
+    if (pdfFileRef.current) {
+      handleShareFileSync(pdfFileRef.current);
+      return;
+    }
+
+    setSharingPdf(true);
+    try {
+      const res = await fetch(pdfUrl, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error("No se pudo generar el PDF.");
+      }
+      const blob = await res.blob();
+      const file = new File([blob], pdfFilename, { type: "application/pdf" });
+      pdfFileRef.current = file;
+
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `Acta PetMemories N°${folioStr}`,
+            text: `Acta de Recepción Mascota N°${folioStr} — ${acta.mascotaNombre}`,
+          });
+        } catch (err) {
+          if (err?.name === "AbortError") return;
+          setPdfNotice(
+            "PDF listo. Toca \"Enviar PDF\" de nuevo o abre \"Ver PDF\" para compartirlo por WhatsApp."
+          );
+        }
+      } else {
+        triggerDownload();
+      }
+    } catch {
+      setPdfNotice(
+        "No se pudo preparar el PDF. Intenta abrirlo directamente con \"Ver PDF\"."
+      );
+    } finally {
+      setSharingPdf(false);
+    }
+  }
 
   async function handleToggleEstado() {
     const nextEstado = isAnulada ? "ACTIVA" : "ANULADA";
     const confirmed = window.confirm(
       isAnulada
-        ? `¿Deseas reactivar el Acta N°${formatFolio(acta.folio)}?`
-        : `¿Seguro que deseas anular el Acta N°${formatFolio(acta.folio)}? Seguirá en el historial pero no contará en las estadísticas.`
+        ? `¿Deseas reactivar el Acta N°${folioStr}?`
+        : `¿Seguro que deseas anular el Acta N°${folioStr}? Seguirá en el historial pero no contará en las estadísticas.`
     );
     if (!confirmed) return;
 
@@ -51,6 +161,8 @@ export default function ActaPrintView({ initialActa, canEdit }) {
       });
       const json = await res.json();
       if (res.ok && json.acta) {
+        pdfFileRef.current = null;
+        setPdfNotice("");
         setActa(json.acta);
         router.refresh();
       } else {
@@ -64,89 +176,124 @@ export default function ActaPrintView({ initialActa, canEdit }) {
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
       {/* Barra de acciones (oculta al imprimir) */}
-      <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/actas"
-            className="w-9 h-9 rounded-xl bg-surface border border-border-warm flex items-center justify-center text-ink hover:bg-surface-muted"
-            aria-label="Volver al listado"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-serif text-xl font-semibold text-ink tabular-nums">
-                Acta N°{formatFolio(acta.folio)}
-              </h1>
-              <span
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                  isAnulada
-                    ? "bg-[#fbf1f1] text-[#9e4f4f] border border-[#e3b5b5]"
-                    : "bg-[#edf4f0] text-[#3d6b52] border border-[#c8dfd1]"
-                }`}
-              >
-                {isAnulada ? "Anulada" : "Activa"}
-              </span>
+      <div className="no-print space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/actas"
+              className="w-9 h-9 rounded-xl bg-surface border border-border-warm flex items-center justify-center text-ink hover:bg-surface-muted"
+              aria-label="Volver al listado"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="font-serif text-xl font-semibold text-ink tabular-nums">
+                  Acta N°{folioStr}
+                </h1>
+                <span
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                    isAnulada
+                      ? "bg-[#fbf1f1] text-[#9e4f4f] border border-[#e3b5b5]"
+                      : "bg-[#edf4f0] text-[#3d6b52] border border-[#c8dfd1]"
+                  }`}
+                >
+                  {isAnulada ? "Anulada" : "Activa"}
+                </span>
+              </div>
+              <p className="text-xs text-muted">
+                Creada por {acta.creadoPor?.nombre || acta.receptorNombre}
+              </p>
             </div>
-            <p className="text-xs text-muted">
-              Creada por {acta.creadoPor?.nombre || acta.receptorNombre}
-            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={sharingPdf}
+              onClick={handleSendPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-[#3c332b] transition cursor-pointer disabled:opacity-60"
+            >
+              {sharingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[#f1cb77]" />
+              ) : (
+                <Share2 className="w-4 h-4 text-[#f1cb77]" />
+              )}
+              {sharingPdf ? "Generando..." : "Enviar PDF"}
+            </button>
+
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink text-sm font-semibold hover:bg-[#f6ead0] transition"
+            >
+              <FileText className="w-4 h-4 text-gold-dark" />
+              Ver PDF
+            </a>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition cursor-pointer"
+            >
+              <Printer className="w-4 h-4 text-muted" />
+              Imprimir
+            </button>
+
+            {whatsappUrl && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#edf4f0] border border-[#c1dacb] text-[#2f5d43] text-sm font-medium hover:bg-[#e1efe7] transition"
+              >
+                <MessageCircle className="w-4 h-4" />
+                WhatsApp
+              </a>
+            )}
+
+            {canEdit && (
+              <>
+                <Link
+                  href={`/actas/${acta.id}/editar`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition"
+                >
+                  <Pencil className="w-4 h-4 text-muted" />
+                  Editar
+                </Link>
+                <button
+                  type="button"
+                  disabled={toggling}
+                  onClick={handleToggleEstado}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-medium transition cursor-pointer disabled:opacity-60 ${
+                    isAnulada
+                      ? "bg-[#edf4f0] border-[#c1dacb] text-[#2f5d43] hover:bg-[#e1efe7]"
+                      : "bg-[#fbf1f1] border-[#e3b5b5] text-[#9e4f4f] hover:bg-[#f6e3e3]"
+                  }`}
+                >
+                  {toggling ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : isAnulada ? (
+                    <RotateCcw className="w-4 h-4" />
+                  ) : (
+                    <Ban className="w-4 h-4" />
+                  )}
+                  {isAnulada ? "Reactivar" : "Anular"}
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-[#3c332b] transition cursor-pointer"
+        {pdfNotice && (
+          <p
+            role="status"
+            className="text-xs text-ink bg-gold-soft border border-[#e3cd96] rounded-xl px-3 py-2"
           >
-            <Printer className="w-4 h-4 text-[#f1cb77]" />
-            Imprimir / PDF
-          </button>
-
-          {whatsappUrl && (
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#edf4f0] border border-[#c1dacb] text-[#2f5d43] text-sm font-medium hover:bg-[#e1efe7] transition"
-            >
-              <MessageCircle className="w-4 h-4" />
-              WhatsApp
-            </a>
-          )}
-
-          {canEdit && (
-            <>
-              <Link
-                href={`/actas/${acta.id}/editar`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition"
-              >
-                <Pencil className="w-4 h-4 text-muted" />
-                Editar
-              </Link>
-              <button
-                type="button"
-                disabled={toggling}
-                onClick={handleToggleEstado}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-medium transition cursor-pointer disabled:opacity-60 ${
-                  isAnulada
-                    ? "bg-[#edf4f0] border-[#c1dacb] text-[#2f5d43] hover:bg-[#e1efe7]"
-                    : "bg-[#fbf1f1] border-[#e3b5b5] text-[#9e4f4f] hover:bg-[#f6e3e3]"
-                }`}
-              >
-                {toggling ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : isAnulada ? (
-                  <RotateCcw className="w-4 h-4" />
-                ) : (
-                  <Ban className="w-4 h-4" />
-                )}
-                {isAnulada ? "Reactivar" : "Anular"}
-              </button>
-            </>
-          )}
-        </div>
+            {pdfNotice}
+          </p>
+        )}
       </div>
 
       {/* Hoja fiel al Acta física de PetMemories */}
