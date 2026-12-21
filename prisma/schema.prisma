@@ -1,0 +1,96 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Rol {
+  ADMIN
+  RECEPTOR
+}
+
+enum Especie {
+  CANINO
+  FELINO
+  OTRO
+}
+
+enum Genero {
+  MACHO
+  HEMBRA
+}
+
+enum EstadoActa {
+  ACTIVA
+  ANULADA
+}
+
+model Usuario {
+  id                  String   @id @default(cuid())
+  nombre              String
+  email               String   @unique
+  passwordHash        String
+  telefono            String?
+  rol                 Rol      @default(RECEPTOR)
+  activo              Boolean  @default(true)
+  firmaPredeterminada String?  @db.Text
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  actasCreadas  Acta[] @relation("ActasCreadas")
+  actasEditadas Acta[] @relation("ActasEditadas")
+
+  @@map("usuarios")
+}
+
+model Acta {
+  id    String     @id @default(cuid())
+  folio Int        @unique
+  fecha DateTime   @db.Date
+  hora  String
+  estado EstadoActa @default(ACTIVA)
+
+  // Datos del Cliente / Tutor
+  clienteNombre       String
+  clienteDireccion    String?
+  clienteTelefono     String
+  clienteCorreo       String?
+  retiroEnVeterinaria Boolean @default(false)
+  veterinariaNombre   String?
+
+  // Datos de la Mascota
+  mascotaNombre      String
+  especie            Especie
+  especieOtro        String?
+  genero             Genero
+  raza               String?
+  fechaNacimiento    DateTime? @db.Date
+  fechaFallecimiento DateTime? @db.Date
+  edadTexto          String?
+  pesoKg             Decimal?  @db.Decimal(6, 2)
+  valorServicio      Int
+
+  // Observaciones y firmas digitales (PNG data URL)
+  observaciones  String? @db.Text
+  firmaCliente   String? @db.Text
+  firmaReceptor  String? @db.Text
+  receptorNombre String
+
+  // Trazabilidad para estadísticas por usuario
+  creadoPorId      String
+  creadoPor        Usuario  @relation("ActasCreadas", fields: [creadoPorId], references: [id])
+  actualizadoPorId String?
+  actualizadoPor   Usuario? @relation("ActasEditadas", fields: [actualizadoPorId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fecha])
+  @@index([especie])
+  @@index([estado])
+  @@index([creadoPorId])
+  @@index([retiroEnVeterinaria])
+  @@map("actas")
+}

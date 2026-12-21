@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+:root {
+  --background: #faf8f4;
+  --foreground: #2b241e;
+  --surface: #ffffff;
+  --surface-muted: #f4efe6;
+  --border-warm: #e6dfd1;
+  --brand-gold: #c9932b;
+  --brand-gold-dark: #a6761c;
+  --brand-gold-soft: #fbf4e3;
+  --brand-ink: #2b241e;
+  --brand-muted: #6f6459;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border-warm: var(--border-warm);
+  --color-gold: var(--brand-gold);
+  --color-gold-dark: var(--brand-gold-dark);
+  --color-gold-soft: var(--brand-gold-soft);
+  --color-ink: var(--brand-ink);
+  --color-muted: var(--brand-muted);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-playfair), Georgia, serif;
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Impresión fiel del Acta de Recepción Mascota en 1 hoja */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1f1a16 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: 1.5px solid #2b241e !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 14px 18px !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    break-inside: avoid;
+  }
+}
