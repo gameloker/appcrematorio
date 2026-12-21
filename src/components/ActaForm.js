@@ -181,25 +181,29 @@ export default function ActaForm({
       {/* 1. Fecha, hora y folio */}
       <SectionCard icon={CalendarClock} title="Datos del Acta">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <Field label="Fecha *" error={fieldErrors.fecha}>
-            <input
-              type="date"
-              value={form.fecha}
-              onChange={(e) => updateField("fecha", e.target.value)}
-              className={inputCls(fieldErrors.fecha)}
-              required
-            />
-          </Field>
-          <Field label="Hora *" error={fieldErrors.hora}>
-            <input
-              type="time"
-              value={form.hora}
-              onChange={(e) => updateField("hora", e.target.value)}
-              className={inputCls(fieldErrors.hora)}
-              required
-            />
-          </Field>
-          <div className="col-span-2 sm:col-span-1">
+          <div className="min-w-0">
+            <Field label="Fecha *" error={fieldErrors.fecha}>
+              <input
+                type="date"
+                value={form.fecha}
+                onChange={(e) => updateField("fecha", e.target.value)}
+                className={`${inputCls(fieldErrors.fecha)} min-w-0`}
+                required
+              />
+            </Field>
+          </div>
+          <div className="min-w-0">
+            <Field label="Hora *" error={fieldErrors.hora}>
+              <input
+                type="time"
+                value={form.hora}
+                onChange={(e) => updateField("hora", e.target.value)}
+                className={`${inputCls(fieldErrors.hora)} min-w-0`}
+                required
+              />
+            </Field>
+          </div>
+          <div className="col-span-2 sm:col-span-1 min-w-0">
             <Field
               label={isEdit ? "Folio (fijo)" : "Folio N°"}
               error={fieldErrors.folio}

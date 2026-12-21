@@ -45,6 +45,23 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Evita desbordamiento de inputs date/time en iOS Safari / PWA */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 /* Impresión fiel del Acta de Recepción Mascota en 1 hoja */
 @media print {
   @page {
