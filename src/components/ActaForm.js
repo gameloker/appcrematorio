@@ -15,7 +15,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import SignaturePad from "@/components/SignaturePad";
-import { BRAND, ESPECIES, GENEROS } from "@/lib/constants";
+import { BRAND, ESPECIES, GENEROS, getPrecioPorPeso } from "@/lib/constants";
 import {
   calculateAgeText,
   formatCLP,
@@ -81,6 +81,22 @@ export default function ActaForm({
         return next;
       });
     }
+  }
+
+  function handlePesoChange(value) {
+    const precio = getPrecioPorPeso(value);
+    setForm((prev) => ({
+      ...prev,
+      pesoKg: value,
+      ...(precio !== null ? { valorServicio: String(precio) } : {}),
+    }));
+    setFieldErrors((prev) => {
+      if (!prev.pesoKg && !prev.valorServicio) return prev;
+      const next = { ...prev };
+      delete next.pesoKg;
+      if (precio !== null) delete next.valorServicio;
+      return next;
+    });
   }
 
   function handleDateChange(name, value) {
@@ -473,13 +489,17 @@ export default function ActaForm({
 
           {/* Peso y Valor Servicio */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Field label="Peso referencial (Kgs.)" error={fieldErrors.pesoKg}>
+            <Field
+              label="Peso referencial (Kgs.)"
+              error={fieldErrors.pesoKg}
+              hint="Calcula el valor del servicio automáticamente"
+            >
               <div className="relative">
                 <input
                   type="text"
                   inputMode="decimal"
                   value={form.pesoKg}
-                  onChange={(e) => updateField("pesoKg", e.target.value)}
+                  onChange={(e) => handlePesoChange(e.target.value)}
                   placeholder="Ej: 4"
                   className={`${inputCls(fieldErrors.pesoKg)} pr-12 tabular-nums`}
                 />
@@ -494,8 +514,8 @@ export default function ActaForm({
               error={fieldErrors.valorServicio}
               hint={
                 numericValor > 0
-                  ? `Se mostrará como ${formatCLP(numericValor)}`
-                  : undefined
+                  ? `Se mostrará como ${formatCLP(numericValor)} (editable)`
+                  : "Se calcula según el peso o ingrésalo manual"
               }
             >
               <div className="relative">
