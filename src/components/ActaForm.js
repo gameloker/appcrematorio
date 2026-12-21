@@ -562,10 +562,16 @@ export default function ActaForm({
               <input
                 type="text"
                 value={form.receptorNombre}
-                onChange={(e) => updateField("receptorNombre", e.target.value)}
+                readOnly
+                disabled
                 placeholder="Nombre de quien recibe"
-                className={inputCls()}
+                className="w-full rounded-xl border border-border-warm bg-surface-muted px-3.5 py-2.5 text-sm text-muted cursor-not-allowed"
               />
+              <p className="text-[11px] text-muted mt-1">
+                {isEdit
+                  ? "Asignado automáticamente al usuario que creó el acta."
+                  : "Se asigna automáticamente desde tu cuenta."}
+              </p>
             </Field>
           </div>
         </div>

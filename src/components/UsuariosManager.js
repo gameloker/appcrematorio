@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   UserPlus,
   Pencil,
+  Trash2,
   Loader2,
   X,
   AlertCircle,
@@ -27,7 +28,9 @@ export default function UsuariosManager({ initialUsuarios, currentUserId }) {
     password: "",
   });
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
   const [success, setSuccess] = useState("");
 
   function openCreate() {
@@ -63,6 +66,37 @@ export default function UsuariosManager({ initialUsuarios, currentUserId }) {
     const json = await res.json();
     if (res.ok && json.usuarios) {
       setUsuarios(json.usuarios);
+    }
+  }
+
+  async function handleDelete(u) {
+    if (u.id === currentUserId) return;
+    const confirmed = window.confirm(
+      `¿Eliminar definitivamente al usuario "${u.nombre}"? Esta acción no se puede deshacer.`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(u.id);
+    setListError("");
+    setSuccess("");
+
+    try {
+      const res = await fetch(`/api/usuarios/${u.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+
+      if (!res.ok) {
+        setListError(json.error || "No se pudo eliminar el usuario.");
+        return;
+      }
+
+      await refreshList();
+      setSuccess(`Usuario "${u.nombre}" eliminado correctamente.`);
+    } catch {
+      setListError("Error de conexión.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -124,6 +158,13 @@ export default function UsuariosManager({ initialUsuarios, currentUserId }) {
         </button>
       </div>
 
+      {listError && (
+        <div className="flex items-start gap-2 rounded-xl border border-[#e3b5b5] bg-[#fbf1f1] text-[#8a3a3a] px-4 py-3 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{listError}</span>
+        </div>
+      )}
+
       {success && (
         <div className="flex items-center gap-2 rounded-xl border border-[#c1dacb] bg-[#edf4f0] text-[#2f5d43] px-4 py-3 text-sm">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -165,14 +206,31 @@ export default function UsuariosManager({ initialUsuarios, currentUserId }) {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => openEdit(u)}
-                className="p-2 rounded-xl border border-border-warm text-muted hover:text-ink hover:bg-surface-muted transition cursor-pointer shrink-0"
-                aria-label={`Editar ${u.nombre}`}
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openEdit(u)}
+                  className="p-2 rounded-xl border border-border-warm text-muted hover:text-ink hover:bg-surface-muted transition cursor-pointer"
+                  aria-label={`Editar ${u.nombre}`}
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                {u.id !== currentUserId && (
+                  <button
+                    type="button"
+                    disabled={deletingId === u.id}
+                    onClick={() => handleDelete(u)}
+                    className="p-2 rounded-xl border border-border-warm text-muted hover:text-[#9e4f4f] hover:border-[#e3b5b5] hover:bg-[#fbf1f1] transition cursor-pointer disabled:opacity-50"
+                    aria-label={`Eliminar ${u.nombre}`}
+                  >
+                    {deletingId === u.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-4 h-4" />
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">

@@ -91,3 +91,64 @@ export async function PATCH(request, context) {
     );
   }
 }
+
+export async function DELETE(request, context) {
+  const { user: currentAdmin, error } = await requireApiAdmin();
+  if (error) return error;
+
+  const { id } = await context.params;
+  if (!id) {
+    return Response.json({ error: "ID de usuario requerido" }, { status: 400 });
+  }
+
+  if (id === currentAdmin.id) {
+    return Response.json(
+      { error: "No puedes eliminar tu propia cuenta." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const prisma = getPrisma();
+    const existing = await prisma.usuario.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        nombre: true,
+        _count: { select: { actasCreadas: true } },
+      },
+    });
+
+    if (!existing) {
+      return Response.json(
+        { error: "Usuario no encontrado." },
+        { status: 404 }
+      );
+    }
+
+    if (existing._count.actasCreadas > 0) {
+      return Response.json(
+        {
+          error: `No se puede eliminar a "${existing.nombre}" porque tiene ${existing._count.actasCreadas} acta(s) asociada(s). Puedes desactivarlo desde Editar.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    await prisma.$transaction([
+      prisma.acta.updateMany({
+        where: { actualizadoPorId: id },
+        data: { actualizadoPorId: null },
+      }),
+      prisma.usuario.delete({ where: { id } }),
+    ]);
+
+    return Response.json({ deleted: true, id });
+  } catch (err) {
+    console.error("Error eliminando usuario:", err);
+    return Response.json(
+      { error: "No se pudo eliminar el usuario." },
+      { status: 500 }
+    );
+  }
+}

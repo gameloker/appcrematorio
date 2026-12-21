@@ -109,7 +109,7 @@ export async function POST(request) {
     observaciones: data.observaciones || null,
     firmaCliente: data.firmaCliente || null,
     firmaReceptor: data.firmaReceptor || null,
-    receptorNombre: data.receptorNombre?.trim() || user.nombre,
+    receptorNombre: user.nombre,
     creadoPorId: user.id,
   };
 

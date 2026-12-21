@@ -129,7 +129,7 @@ export async function PATCH(request, context) {
           data.firmaReceptor !== undefined
             ? data.firmaReceptor || null
             : existing.firmaReceptor,
-        receptorNombre: data.receptorNombre?.trim() || existing.receptorNombre,
+        receptorNombre: existing.receptorNombre,
         actualizadoPorId: user.id,
       },
       include: {
