@@ -16,6 +16,7 @@ import {
   Check,
   FileText,
   Share2,
+  Download,
 } from "lucide-react";
 import PetMemoriesLogo from "@/components/PetMemoriesLogo";
 import { BRAND } from "@/lib/constants";
@@ -33,6 +34,7 @@ export default function ActaPrintView({ initialActa, canEdit }) {
   const [toggling, setToggling] = useState(false);
   const [sharingPdf, setSharingPdf] = useState(false);
   const [pdfNotice, setPdfNotice] = useState("");
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
   const pdfFileRef = useRef(null);
 
   const folioStr = formatFolio(acta.folio);
@@ -68,6 +70,25 @@ export default function ActaPrintView({ initialActa, canEdit }) {
     prefetchPdf();
     return () => controller.abort();
   }, [pdfUrl, pdfFilename, acta.estado, acta.updatedAt]);
+
+  // Bloquear scroll de fondo y permitir cerrar la vista previa con Escape
+  useEffect(() => {
+    if (!pdfPreviewOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setPdfPreviewOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pdfPreviewOpen]);
 
   function triggerDownload() {
     const link = document.createElement("a");
@@ -222,15 +243,17 @@ export default function ActaPrintView({ initialActa, canEdit }) {
               {sharingPdf ? "Generando..." : "Enviar PDF"}
             </button>
 
-            <a
-              href={pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink text-sm font-semibold hover:bg-[#f6ead0] transition"
+            <button
+              type="button"
+              onClick={() => {
+                setPdfNotice("");
+                setPdfPreviewOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink text-sm font-semibold hover:bg-[#f6ead0] transition cursor-pointer"
             >
               <FileText className="w-4 h-4 text-gold-dark" />
               Ver PDF
-            </a>
+            </button>
 
             <button
               type="button"
@@ -505,6 +528,84 @@ export default function ActaPrintView({ initialActa, canEdit }) {
           </div>
         </footer>
       </article>
+
+      {/* Visor PDF dentro de la app (evita quedar atrapado en PWA instalada en iPhone) */}
+      {pdfPreviewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Vista previa PDF Acta N°${folioStr}`}
+          className="no-print fixed inset-0 z-[100] bg-ink flex flex-col"
+        >
+          <div className="bg-surface border-b border-border-warm px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center justify-between gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPdfPreviewOpen(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-muted border border-border-warm text-ink text-sm font-semibold hover:bg-[#ece4d7] transition cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Volver
+            </button>
+
+            <p className="text-xs font-semibold text-ink truncate tabular-nums">
+              Acta N°{folioStr}
+            </p>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={sharingPdf}
+                onClick={handleSendPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ink text-white text-xs font-semibold hover:bg-[#3c332b] transition cursor-pointer disabled:opacity-60"
+              >
+                {sharingPdf ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f1cb77]" />
+                ) : (
+                  <Share2 className="w-3.5 h-3.5 text-[#f1cb77]" />
+                )}
+                Enviar
+              </button>
+              <a
+                href={pdfDownloadUrl}
+                download={pdfFilename}
+                aria-label="Descargar PDF"
+                title="Descargar PDF"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink hover:bg-[#f6ead0] transition"
+              >
+                <Download className="w-4 h-4 text-gold-dark" />
+              </a>
+            </div>
+          </div>
+
+          {pdfNotice && (
+            <p
+              role="status"
+              className="text-xs text-ink bg-gold-soft border-b border-[#e3cd96] px-3 py-2 shrink-0"
+            >
+              {pdfNotice}
+            </p>
+          )}
+
+          <div className="flex-1 min-h-0 bg-[#e9e4da] relative">
+            <iframe
+              src={pdfUrl}
+              title={`PDF Acta PetMemories N°${folioStr}`}
+              className="w-full h-full border-0 bg-white block"
+            />
+          </div>
+
+          <div className="bg-surface border-t border-border-warm px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0 text-[11px] text-muted">
+            <span>Si no ves la vista previa aquí:</span>
+            <a
+              href={pdfDownloadUrl}
+              download={pdfFilename}
+              className="font-semibold text-gold-dark hover:underline whitespace-nowrap"
+            >
+              Descargar PDF
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
