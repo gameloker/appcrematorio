@@ -8,9 +8,11 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const periodo = searchParams.get("periodo") || "mes";
   const usuarioId = searchParams.get("usuarioId") || "todos";
+  const desde = searchParams.get("desde") || "";
+  const hasta = searchParams.get("hasta") || "";
 
   try {
-    const stats = await getDashboardStats({ periodo, usuarioId });
+    const stats = await getDashboardStats({ periodo, usuarioId, desde, hasta });
     return Response.json(stats);
   } catch (err) {
     console.error("Error obteniendo estadísticas:", err);

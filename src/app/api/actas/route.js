@@ -3,6 +3,7 @@ import { requireApiSession } from "@/lib/auth";
 import { actaSchema, formatZodError } from "@/lib/validators";
 import { parseDateOnly } from "@/lib/formatters";
 import { buildActasWhere, getNextFolio, serializeActa } from "@/lib/actas";
+import { registrarAuditoria } from "@/lib/auditoria";
 
 export async function GET(request) {
   const { error } = await requireApiSession();
@@ -96,6 +97,15 @@ export async function POST(request) {
     veterinariaNombre: data.retiroEnVeterinaria
       ? data.veterinariaNombre || null
       : null,
+    veterinariaId:
+      data.retiroEnVeterinaria && data.veterinariaId
+        ? data.veterinariaId
+        : null,
+    tipoServicio: data.tipoServicio || "INDIVIDUAL",
+    estadoOperativo: data.estadoOperativo || "RECIBIDA",
+    medioPago: data.medioPago || null,
+    estadoPago: data.estadoPago || "PENDIENTE",
+    canalLlegada: data.canalLlegada || null,
     mascotaNombre: data.mascotaNombre,
     especie: data.especie,
     especieOtro: data.especie === "OTRO" ? data.especieOtro || null : null,
@@ -130,6 +140,19 @@ export async function POST(request) {
             select: { id: true, nombre: true, email: true, rol: true },
           },
         },
+      });
+      await registrarAuditoria({
+        entidad: "Acta",
+        entidadId: created.id,
+        accion: "CREADA",
+        detalle: {
+          folio: created.folio,
+          mascotaNombre: created.mascotaNombre,
+          valorServicio: created.valorServicio,
+          tipoServicio: created.tipoServicio,
+        },
+        usuarioId: user.id,
+        actaId: created.id,
       });
       return Response.json({ acta: serializeActa(created) }, { status: 201 });
     } catch (err) {

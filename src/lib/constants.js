@@ -45,6 +45,66 @@ export const ESTADOS_ACTA = [
   { value: "ANULADA", label: "Anulada" },
 ];
 
+export const ESTADOS_OPERATIVOS = [
+  { value: "RECIBIDA", label: "Recibida" },
+  { value: "EN_CREMACION", label: "En cremación" },
+  { value: "LISTA_PARA_ENTREGA", label: "Lista para entrega" },
+  { value: "ENTREGADA", label: "Entregada" },
+];
+
+export const ESTADO_OPERATIVO_LABEL = {
+  RECIBIDA: "Recibida",
+  EN_CREMACION: "En cremación",
+  LISTA_PARA_ENTREGA: "Lista para entrega",
+  ENTREGADA: "Entregada",
+};
+
+export const ESTADO_OPERATIVO_COLOR = {
+  RECIBIDA: "bg-[#eef2f6] text-[#3f5e7a] border border-[#ccd7e2]",
+  EN_CREMACION: "bg-[#fbf1e6] text-[#9e692c] border border-[#e8d0b5]",
+  LISTA_PARA_ENTREGA: "bg-[#f3eef8] text-[#6b4c8a] border border-[#d8cce2]",
+  ENTREGADA: "bg-[#edf4f0] text-[#3d6b52] border border-[#c8dfd1]",
+};
+
+export const ESTADO_PAGO_COLOR = {
+  PAGADO: "bg-[#edf4f0] text-[#3d6b52] border border-[#c8dfd1]",
+  PENDIENTE: "bg-[#fbf1e6] text-[#9e692c] border border-[#e8d0b5]",
+};
+
+export const TIPOS_SERVICIO = [
+  { value: "INDIVIDUAL", label: "Individual" },
+  { value: "COMUNITARIO", label: "Comunitario" },
+];
+
+export const TIPO_SERVICIO_LABEL = {
+  INDIVIDUAL: "Individual",
+  COMUNITARIO: "Comunitario",
+};
+
+export const MEDIOS_PAGO = [
+  { value: "EFECTIVO", label: "Efectivo" },
+  { value: "TRANSFERENCIA", label: "Transferencia" },
+  { value: "TARJETA", label: "Tarjeta" },
+  { value: "OTRO", label: "Otro" },
+];
+
+export const MEDIO_PAGO_LABEL = {
+  EFECTIVO: "Efectivo",
+  TRANSFERENCIA: "Transferencia",
+  TARJETA: "Tarjeta",
+  OTRO: "Otro",
+};
+
+export const ESTADOS_PAGO = [
+  { value: "PENDIENTE", label: "Pendiente" },
+  { value: "PAGADO", label: "Pagado" },
+];
+
+export const ESTADO_PAGO_LABEL = {
+  PENDIENTE: "Pendiente",
+  PAGADO: "Pagado",
+};
+
 export const DEFAULT_FOLIO_INICIAL = Number(
   process.env.NEXT_PUBLIC_FOLIO_INICIAL || 520
 );

@@ -41,7 +41,10 @@ export default function RootLayout({ children }) {
       lang="es"
       className={`${jakarta.variable} ${playfair.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground font-sans">
+      <body
+        suppressHydrationWarning
+        className="min-h-full bg-background text-foreground font-sans"
+      >
         {children}
       </body>
     </html>

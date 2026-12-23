@@ -3,6 +3,7 @@ import { requireApiSession } from "@/lib/auth";
 import { actaSchema, formatZodError } from "@/lib/validators";
 import { parseDateOnly } from "@/lib/formatters";
 import { serializeActa } from "@/lib/actas";
+import { registrarAuditoria } from "@/lib/auditoria";
 
 export async function GET(request, context) {
   const { error } = await requireApiSession();
@@ -80,6 +81,97 @@ export async function PATCH(request, context) {
         },
       },
     });
+    await registrarAuditoria({
+      entidad: "Acta",
+      entidadId: id,
+      accion: nextEstado === "ANULADA" ? "ANULADA" : "REACTIVADA",
+      detalle: { folio: existing.folio, estadoAnterior: existing.estado, estadoNuevo: nextEstado },
+      usuarioId: user.id,
+      actaId: id,
+    });
+    return Response.json({ acta: serializeActa(updated) });
+  }
+
+  // Acción rápida: actualizar estado operativo
+  if (body?.action === "updateOperativo") {
+    const valid = ["RECIBIDA", "EN_CREMACION", "LISTA_PARA_ENTREGA", "ENTREGADA"];
+    if (!valid.includes(body.estadoOperativo)) {
+      return Response.json({ error: "Estado operativo inválido." }, { status: 400 });
+    }
+    const updated = await prisma.acta.update({
+      where: { id },
+      data: {
+        estadoOperativo: body.estadoOperativo,
+        fechaEntrega:
+          body.estadoOperativo === "ENTREGADA"
+            ? existing.fechaEntrega || new Date()
+            : existing.fechaEntrega,
+        actualizadoPorId: user.id,
+      },
+      include: {
+        creadoPor: {
+          select: { id: true, nombre: true, email: true, rol: true },
+        },
+        actualizadoPor: {
+          select: { id: true, nombre: true },
+        },
+      },
+    });
+    await registrarAuditoria({
+      entidad: "Acta",
+      entidadId: id,
+      accion: "ESTADO_OPERATIVO",
+      detalle: {
+        folio: existing.folio,
+        anterior: existing.estadoOperativo,
+        nuevo: body.estadoOperativo,
+      },
+      usuarioId: user.id,
+      actaId: id,
+    });
+    return Response.json({ acta: serializeActa(updated) });
+  }
+
+  // Acción rápida: actualizar estado/medio de pago
+  if (body?.action === "updatePago") {
+    const validPago = ["PENDIENTE", "PAGADO"];
+    const validMedio = ["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO", null, ""];
+    if (!validPago.includes(body.estadoPago)) {
+      return Response.json({ error: "Estado de pago inválido." }, { status: 400 });
+    }
+    if (body.medioPago !== undefined && !validMedio.includes(body.medioPago)) {
+      return Response.json({ error: "Medio de pago inválido." }, { status: 400 });
+    }
+    const updated = await prisma.acta.update({
+      where: { id },
+      data: {
+        estadoPago: body.estadoPago,
+        ...(body.medioPago !== undefined
+          ? { medioPago: body.medioPago || null }
+          : {}),
+        actualizadoPorId: user.id,
+      },
+      include: {
+        creadoPor: {
+          select: { id: true, nombre: true, email: true, rol: true },
+        },
+        actualizadoPor: {
+          select: { id: true, nombre: true },
+        },
+      },
+    });
+    await registrarAuditoria({
+      entidad: "Acta",
+      entidadId: id,
+      accion: "PAGO_ACTUALIZADO",
+      detalle: {
+        folio: existing.folio,
+        estadoPago: body.estadoPago,
+        medioPago: body.medioPago ?? existing.medioPago,
+      },
+      usuarioId: user.id,
+      actaId: id,
+    });
     return Response.json({ acta: serializeActa(updated) });
   }
 
@@ -110,6 +202,21 @@ export async function PATCH(request, context) {
         veterinariaNombre: data.retiroEnVeterinaria
           ? data.veterinariaNombre || null
           : null,
+        veterinariaId:
+          data.retiroEnVeterinaria && data.veterinariaId
+            ? data.veterinariaId
+            : null,
+        tipoServicio: data.tipoServicio || existing.tipoServicio,
+        estadoOperativo: data.estadoOperativo || existing.estadoOperativo,
+        medioPago:
+          data.medioPago !== undefined
+            ? data.medioPago || null
+            : existing.medioPago,
+        estadoPago: data.estadoPago || existing.estadoPago,
+        canalLlegada:
+          data.canalLlegada !== undefined
+            ? data.canalLlegada || null
+            : existing.canalLlegada,
         mascotaNombre: data.mascotaNombre,
         especie: data.especie,
         especieOtro: data.especie === "OTRO" ? data.especieOtro || null : null,
@@ -173,6 +280,15 @@ export async function DELETE(request, context) {
   const updated = await prisma.acta.update({
     where: { id },
     data: { estado: "ANULADA", actualizadoPorId: user.id },
+  });
+
+  await registrarAuditoria({
+    entidad: "Acta",
+    entidadId: id,
+    accion: "ANULADA",
+    detalle: { folio: existing.folio, via: "DELETE" },
+    usuarioId: user.id,
+    actaId: id,
   });
 
   return Response.json({ acta: serializeActa(updated) });

@@ -34,19 +34,27 @@ import {
   formatFolio,
   formatNumber,
 } from "@/lib/formatters";
-import { ESPECIE_LABEL, GENERO_LABEL } from "@/lib/constants";
+import {
+  ESPECIE_LABEL,
+  GENERO_LABEL,
+  ESTADO_OPERATIVO_COLOR,
+} from "@/lib/constants";
 
 const PERIODOS = [
   { value: "hoy", label: "Hoy" },
   { value: "7d", label: "7 días" },
+  { value: "30d", label: "30 días" },
   { value: "mes", label: "Este mes" },
   { value: "anio", label: "Este año" },
   { value: "todo", label: "Todo" },
+  { value: "personalizado", label: "Rango" },
 ];
 
 export default function StatsDashboard({ initialStats, user }) {
   const [stats, setStats] = useState(initialStats);
   const [periodo, setPeriodo] = useState(initialStats?.periodo || "mes");
+  const [desde, setDesde] = useState(initialStats?.desde || "");
+  const [hasta, setHasta] = useState(initialStats?.hasta || "");
   const [usuarioId, setUsuarioId] = useState(
     initialStats?.usuarioId || "todos"
   );
@@ -59,7 +67,7 @@ export default function StatsDashboard({ initialStats, user }) {
     () => false
   );
 
-  async function loadStats(nextPeriodo, nextUsuarioId) {
+  async function loadStats(nextPeriodo, nextUsuarioId, nextDesde = desde, nextHasta = hasta) {
     setLoading(true);
     setError("");
     try {
@@ -67,6 +75,10 @@ export default function StatsDashboard({ initialStats, user }) {
         periodo: nextPeriodo,
         usuarioId: nextUsuarioId,
       });
+      if (nextPeriodo === "personalizado" && nextDesde && nextHasta) {
+        params.set("desde", nextDesde);
+        params.set("hasta", nextHasta);
+      }
       const res = await fetch(`/api/stats?${params.toString()}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Error al cargar estadísticas");
@@ -80,7 +92,19 @@ export default function StatsDashboard({ initialStats, user }) {
 
   function handlePeriodoChange(val) {
     setPeriodo(val);
-    loadStats(val, usuarioId);
+    if (val !== "personalizado") {
+      loadStats(val, usuarioId);
+    } else if (desde && hasta) {
+      loadStats(val, usuarioId, desde, hasta);
+    }
+  }
+
+  function handleCustomDateChange(nextDesde, nextHasta) {
+    setDesde(nextDesde);
+    setHasta(nextHasta);
+    if (nextDesde && nextHasta && nextDesde <= nextHasta) {
+      loadStats("personalizado", usuarioId, nextDesde, nextHasta);
+    }
   }
 
   function handleUsuarioChange(val) {
@@ -90,9 +114,16 @@ export default function StatsDashboard({ initialStats, user }) {
 
   const {
     kpis,
+    comparativa = {},
     serieTemporal = [],
     porEspecie = [],
     porGenero = [],
+    porPeso = [],
+    porDiaSemana = [],
+    topRazas = [],
+    porTipoServicio = [],
+    porEstadoOperativo = [],
+    porEstadoPago = [],
     porUsuario = [],
     topVeterinarias = [],
     usuarios = [],
@@ -103,6 +134,13 @@ export default function StatsDashboard({ initialStats, user }) {
     usuarioId && usuarioId !== "todos"
       ? `/api/actas/export?usuarioId=${encodeURIComponent(usuarioId)}`
       : "/api/actas/export";
+
+  const pdfParams = new URLSearchParams({ periodo, usuarioId });
+  if (periodo === "personalizado" && desde && hasta) {
+    pdfParams.set("desde", desde);
+    pdfParams.set("hasta", hasta);
+  }
+  const pdfUrl = `/api/stats/pdf?${pdfParams.toString()}`;
 
   const hasSpeciesData = porEspecie.some((s) => s.value > 0);
 
@@ -119,7 +157,14 @@ export default function StatsDashboard({ initialStats, user }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={pdfUrl}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition"
+          >
+            <FileText className="w-4 h-4 text-gold-dark" />
+            Reporte PDF
+          </a>
           <a
             href={exportUrl}
             className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition"
@@ -138,42 +183,63 @@ export default function StatsDashboard({ initialStats, user }) {
       </div>
 
       {/* Filtros */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface border border-border-warm rounded-2xl p-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
-          {PERIODOS.map((p) => (
-            <button
-              key={p.value}
-              type="button"
-              onClick={() => handlePeriodoChange(p.value)}
-              className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
-                periodo === p.value
-                  ? "bg-ink text-white shadow-xs"
-                  : "text-muted hover:bg-surface-muted hover:text-ink"
-              }`}
+      <div className="bg-surface border border-border-warm rounded-2xl p-3 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+            {PERIODOS.map((p) => (
+              <button
+                key={p.value}
+                type="button"
+                onClick={() => handlePeriodoChange(p.value)}
+                className={`shrink-0 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
+                  periodo === p.value
+                    ? "bg-ink text-white shadow-xs"
+                    : "text-muted hover:bg-surface-muted hover:text-ink"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {loading && (
+              <Loader2 className="w-4 h-4 text-gold-dark animate-spin shrink-0" />
+            )}
+            <select
+              value={usuarioId}
+              onChange={(e) => handleUsuarioChange(e.target.value)}
+              aria-label="Filtrar por usuario creador"
+              className="w-full sm:w-auto min-w-[180px] rounded-xl border border-border-warm bg-background px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-gold/40"
             >
-              {p.label}
-            </button>
-          ))}
+              <option value="todos">Todos los usuarios</option>
+              {usuarios.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {loading && (
-            <Loader2 className="w-4 h-4 text-gold-dark animate-spin shrink-0" />
-          )}
-          <select
-            value={usuarioId}
-            onChange={(e) => handleUsuarioChange(e.target.value)}
-            aria-label="Filtrar por usuario creador"
-            className="w-full sm:w-auto min-w-[180px] rounded-xl border border-border-warm bg-background px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-gold/40"
-          >
-            <option value="todos">Todos los usuarios</option>
-            {usuarios.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
+        {periodo === "personalizado" && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-warm/60 text-xs sm:text-sm">
+            <span className="text-muted font-medium">Desde:</span>
+            <input
+              type="date"
+              value={desde}
+              onChange={(e) => handleCustomDateChange(e.target.value, hasta)}
+              className="rounded-xl border border-border-warm bg-background px-3 py-1.5 text-ink focus:outline-none focus:ring-2 focus:ring-gold/40"
+            />
+            <span className="text-muted font-medium">Hasta:</span>
+            <input
+              type="date"
+              value={hasta}
+              onChange={(e) => handleCustomDateChange(desde, e.target.value)}
+              className="rounded-xl border border-border-warm bg-background px-3 py-1.5 text-ink focus:outline-none focus:ring-2 focus:ring-gold/40"
+            />
+          </div>
+        )}
       </div>
 
       {error && (
@@ -187,9 +253,10 @@ export default function StatsDashboard({ initialStats, user }) {
         <KpiCard
           title="Actas activas"
           value={formatNumber(kpis.totalActas)}
+          delta={comparativa.totalActas}
           sub={
             kpis.totalAnuladas > 0
-              ? `${kpis.totalAnuladas} anulada${kpis.totalAnuladas > 1 ? "s" : ""}`
+              ? `${kpis.totalAnuladas} anulada${kpis.totalAnuladas > 1 ? "s" : ""} (${kpis.tasaAnulacion}%)`
               : "Sin actas anuladas"
           }
           icon={FileText}
@@ -198,6 +265,7 @@ export default function StatsDashboard({ initialStats, user }) {
         <KpiCard
           title="Ingresos totales"
           value={formatCLP(kpis.ingresosTotales)}
+          delta={comparativa.ingresosTotales}
           sub="Valor servicios activos"
           icon={DollarSign}
           accent="sage"
@@ -205,6 +273,7 @@ export default function StatsDashboard({ initialStats, user }) {
         <KpiCard
           title="Ticket promedio"
           value={formatCLP(kpis.ticketPromedio)}
+          delta={comparativa.ticketPromedio}
           sub={
             kpis.pesoPromedio > 0
               ? `Peso prom: ${kpis.pesoPromedio} kg`
@@ -216,6 +285,8 @@ export default function StatsDashboard({ initialStats, user }) {
         <KpiCard
           title="Retiro veterinaria"
           value={`${kpis.porcentajeRetirosVet || 0}%`}
+          delta={comparativa.porcentajeRetirosVet}
+          deltaUnit=" pts"
           sub={`${formatNumber(kpis.totalRetirosVet)} de ${formatNumber(kpis.totalActas)} actas`}
           icon={Stethoscope}
           accent="amber"
@@ -478,6 +549,9 @@ export default function StatsDashboard({ initialStats, user }) {
                       <th className="py-2 font-medium">Usuario</th>
                       <th className="py-2 font-medium text-right">Actas</th>
                       <th className="py-2 font-medium text-right hidden sm:table-cell">
+                        Anul.
+                      </th>
+                      <th className="py-2 font-medium text-right hidden sm:table-cell">
                         Retiro Vet.
                       </th>
                       <th className="py-2 font-medium text-right">Ingresos</th>
@@ -494,6 +568,9 @@ export default function StatsDashboard({ initialStats, user }) {
                           <span className="text-xs text-muted ml-1">
                             ({u.porcentaje}%)
                           </span>
+                        </td>
+                        <td className="py-2.5 text-right tabular-nums text-muted hidden sm:table-cell">
+                          {u.anuladas || 0}
                         </td>
                         <td className="py-2.5 text-right tabular-nums text-muted hidden sm:table-cell">
                           {u.retirosVet}
@@ -571,6 +648,231 @@ export default function StatsDashboard({ initialStats, user }) {
                 Sin retiros en veterinaria en este período.
               </p>
             )}
+          </div>
+        </div>
+      </div>
+
+      {/* Peso + Día de la semana + Top razas */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5">
+          <h2 className="font-semibold text-base text-ink">Por rango de peso</h2>
+          <p className="text-xs text-muted mb-3">
+            Útil para tarifas y planificación de horno
+          </p>
+          <div className="h-[190px] w-full">
+            {mounted && porPeso.some((p) => p.actas > 0) ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={porPeso}
+                  margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#ECE5D8"
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: "#6F6459", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: "#6F6459", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#FFFFFF",
+                      border: "1px solid #E6DFD1",
+                      borderRadius: "12px",
+                      fontSize: "12px",
+                    }}
+                    formatter={(val) => [`${val} actas`, "Cantidad"]}
+                  />
+                  <Bar
+                    dataKey="actas"
+                    fill="#4C6B8A"
+                    radius={[6, 6, 0, 0]}
+                    barSize={26}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-muted">
+                Sin datos de peso.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5">
+          <h2 className="font-semibold text-base text-ink">Por día de la semana</h2>
+          <p className="text-xs text-muted mb-3">
+            Días con mayor volumen de recepción
+          </p>
+          <div className="h-[190px] w-full">
+            {mounted && porDiaSemana.some((d) => d.actas > 0) ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={porDiaSemana}
+                  margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#ECE5D8"
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: "#6F6459", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: "#6F6459", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#FFFFFF",
+                      border: "1px solid #E6DFD1",
+                      borderRadius: "12px",
+                      fontSize: "12px",
+                    }}
+                    formatter={(val) => [`${val} actas`, "Registradas"]}
+                  />
+                  <Bar
+                    dataKey="actas"
+                    fill="#C9932B"
+                    radius={[6, 6, 0, 0]}
+                    barSize={24}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-sm text-muted">
+                Sin registros en este período.
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 className="font-semibold text-base text-ink">Principales razas</h2>
+            <p className="text-xs text-muted">Más frecuentes del período</p>
+          </div>
+          {topRazas.length > 0 ? (
+            <ul className="space-y-2.5">
+              {topRazas.map((r) => (
+                <li
+                  key={r.nombre}
+                  className="flex items-center justify-between text-sm"
+                >
+                  <span className="text-ink font-medium truncate pr-2">
+                    {r.nombre}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-xs font-semibold px-2 py-0.5 rounded-full bg-surface-muted text-ink border border-border-warm">
+                    {r.actas} {r.actas === 1 ? "acta" : "actas"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">
+              Sin razas registradas en este período.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Tipo de servicio + Estado operativo + Estado de pago */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 className="font-semibold text-base text-ink">Tipo de servicio</h2>
+            <p className="text-xs text-muted">Individual vs. comunitario</p>
+          </div>
+          <div className="space-y-3">
+            {porTipoServicio.map((s) => (
+              <div key={s.key} className="space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-ink">{s.name}</span>
+                  <span className="tabular-nums text-xs text-muted">
+                    <strong className="text-ink text-sm">{s.value}</strong> ({s.porcentaje}%) ·{" "}
+                    {formatCLP(s.ingresos)}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-surface-muted overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${s.porcentaje}%`,
+                      backgroundColor: s.key === "INDIVIDUAL" ? "#C9932B" : "#4C6B8A",
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 className="font-semibold text-base text-ink">Estado operativo</h2>
+            <p className="text-xs text-muted">Flujo de cremación y entrega</p>
+          </div>
+          <ul className="space-y-2.5">
+            {porEstadoOperativo.map((st) => (
+              <li
+                key={st.key}
+                className="flex items-center justify-between text-sm"
+              >
+                <span className="text-ink font-medium">{st.name}</span>
+                <span
+                  className={`tabular-nums text-xs font-semibold px-2 py-0.5 rounded-full ${
+                    ESTADO_OPERATIVO_COLOR[st.key] ||
+                    ESTADO_OPERATIVO_COLOR.RECIBIDA
+                  }`}
+                >
+                  {st.value} ({st.porcentaje}%)
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h2 className="font-semibold text-base text-ink">Estado de pago</h2>
+            <p className="text-xs text-muted">Pagadas vs. pendientes de cobro</p>
+          </div>
+          <div className="space-y-3">
+            {porEstadoPago.map((p) => (
+              <div key={p.key} className="space-y-1">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-ink">{p.name}</span>
+                  <span className="tabular-nums text-xs text-muted">
+                    <strong className="text-ink text-sm">{p.value}</strong> ·{" "}
+                    {formatCLP(p.monto)}
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-surface-muted overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${p.porcentaje}%`,
+                      backgroundColor: p.key === "PAGADO" ? "#3d6b52" : "#B8831E",
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -659,13 +961,17 @@ export default function StatsDashboard({ initialStats, user }) {
   );
 }
 
-function KpiCard({ title, value, sub, icon: Icon, accent }) {
+function KpiCard({ title, value, sub, delta, deltaUnit = "%", icon: Icon, accent }) {
   const accentStyles = {
     gold: "bg-gold-soft text-gold-dark border-[#e8d29c]",
     sage: "bg-[#edf4f0] text-[#3d6b52] border-[#c8dfd1]",
     slate: "bg-[#eef2f6] text-[#3f5e7a] border-[#ccd7e2]",
     amber: "bg-[#fbf1e6] text-[#9e692c] border-[#e8d0b5]",
   };
+
+  const hasDelta = delta !== null && delta !== undefined;
+  const deltaPositive = hasDelta && delta > 0;
+  const deltaNegative = hasDelta && delta < 0;
 
   return (
     <div className="bg-surface border border-border-warm rounded-2xl p-4 flex flex-col justify-between gap-3">
@@ -682,9 +988,27 @@ function KpiCard({ title, value, sub, icon: Icon, accent }) {
         </div>
       </div>
       <div>
-        <p className="text-xl sm:text-2xl font-bold text-ink tabular-nums tracking-tight leading-none">
-          {value}
-        </p>
+        <div className="flex items-baseline gap-2 flex-wrap">
+          <p className="text-xl sm:text-2xl font-bold text-ink tabular-nums tracking-tight leading-none">
+            {value}
+          </p>
+          {hasDelta && (
+            <span
+              className={`text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-md ${
+                deltaPositive
+                  ? "bg-[#edf4f0] text-[#3d6b52]"
+                  : deltaNegative
+                  ? "bg-[#fbf1f1] text-[#9e4f4f]"
+                  : "bg-surface-muted text-muted"
+              }`}
+              title="Comparado con el período anterior"
+            >
+              {deltaPositive ? "+" : ""}
+              {delta}
+              {deltaUnit}
+            </span>
+          )}
+        </div>
         <p className="text-[11px] sm:text-xs text-muted mt-1.5 truncate">
           {sub}
         </p>

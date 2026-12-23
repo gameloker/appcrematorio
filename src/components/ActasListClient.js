@@ -18,7 +18,15 @@ import {
   formatDateCL,
   formatFolio,
 } from "@/lib/formatters";
-import { ESPECIE_LABEL, GENERO_LABEL } from "@/lib/constants";
+import {
+  ESPECIE_LABEL,
+  GENERO_LABEL,
+  ESTADO_OPERATIVO_LABEL,
+  ESTADO_OPERATIVO_COLOR,
+  ESTADO_PAGO_LABEL,
+  ESTADO_PAGO_COLOR,
+  MEDIO_PAGO_LABEL,
+} from "@/lib/constants";
 
 export default function ActasListClient({ initialData, usuarios = [] }) {
   const [data, setData] = useState(initialData);
@@ -293,6 +301,25 @@ export default function ActasListClient({ initialData, usuarios = [] }) {
                   <p className="text-[11px] text-muted mt-1">
                     Por: <strong className="font-medium text-ink">{a.creadoPor?.nombre || a.receptorNombre}</strong>
                   </p>
+                  <div className="flex items-center gap-1.5 flex-wrap mt-2">
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        ESTADO_OPERATIVO_COLOR[a.estadoOperativo] ||
+                        ESTADO_OPERATIVO_COLOR.RECIBIDA
+                      }`}
+                    >
+                      {ESTADO_OPERATIVO_LABEL[a.estadoOperativo] || "Recibida"}
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        ESTADO_PAGO_COLOR[a.estadoPago] ||
+                        ESTADO_PAGO_COLOR.PENDIENTE
+                      }`}
+                    >
+                      {ESTADO_PAGO_LABEL[a.estadoPago] || "Pendiente"}
+                      {a.medioPago ? ` · ${MEDIO_PAGO_LABEL[a.medioPago]}` : ""}
+                    </span>
+                  </div>
                 </Link>
               ))}
             </div>
@@ -360,18 +387,37 @@ export default function ActasListClient({ initialData, usuarios = [] }) {
                         {a.creadoPor?.nombre || a.receptorNombre}
                       </td>
                       <td className="py-3 px-4 text-right font-semibold tabular-nums text-ink whitespace-nowrap">
-                        {formatCLP(a.valorServicio)}
-                      </td>
-                      <td className="py-3 px-4 text-right">
+                        <div>{formatCLP(a.valorServicio)}</div>
                         <span
-                          className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                            a.estado === "ANULADA"
-                              ? "bg-[#fbf1f1] text-[#9e4f4f]"
-                              : "bg-[#edf4f0] text-[#3d6b52]"
+                          className={`inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                            ESTADO_PAGO_COLOR[a.estadoPago] ||
+                            ESTADO_PAGO_COLOR.PENDIENTE
                           }`}
                         >
-                          {a.estado === "ANULADA" ? "Anulada" : "Activa"}
+                          {ESTADO_PAGO_LABEL[a.estadoPago] || "Pendiente"}
+                          {a.medioPago ? ` · ${MEDIO_PAGO_LABEL[a.medioPago]}` : ""}
                         </span>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="flex flex-col items-end gap-1">
+                          <span
+                            className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                              a.estado === "ANULADA"
+                                ? "bg-[#fbf1f1] text-[#9e4f4f]"
+                                : "bg-[#edf4f0] text-[#3d6b52]"
+                            }`}
+                          >
+                            {a.estado === "ANULADA" ? "Anulada" : "Activa"}
+                          </span>
+                          <span
+                            className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              ESTADO_OPERATIVO_COLOR[a.estadoOperativo] ||
+                              ESTADO_OPERATIVO_COLOR.RECIBIDA
+                            }`}
+                          >
+                            {ESTADO_OPERATIVO_LABEL[a.estadoOperativo] || "Recibida"}
+                          </span>
+                        </div>
                       </td>
                     </tr>
                   ))}

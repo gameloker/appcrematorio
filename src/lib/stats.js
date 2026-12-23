@@ -1,39 +1,92 @@
 import { getPrisma } from "@/lib/prisma";
 import { getTodayCL, toDateInputValue } from "@/lib/formatters";
-import { ESPECIE_LABEL, GENERO_LABEL } from "@/lib/constants";
+import {
+  ESPECIE_LABEL,
+  GENERO_LABEL,
+  TIPO_SERVICIO_LABEL,
+  ESTADO_OPERATIVO_LABEL,
+  ESTADO_PAGO_LABEL,
+  MEDIO_PAGO_LABEL,
+} from "@/lib/constants";
 
-function getPeriodRange(periodo) {
+function parseIsoDateUtc(str) {
+  if (!str || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+  const [y, m, d] = str.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function getPeriodRange(periodo, desde, hasta) {
   const todayStr = getTodayCL();
   const [y, m, d] = todayStr.split("-").map(Number);
   const todayUtc = new Date(Date.UTC(y, m - 1, d));
 
+  if (periodo === "personalizado") {
+    const start = parseIsoDateUtc(desde);
+    const end = parseIsoDateUtc(hasta);
+    if (start && end && start <= end) {
+      const diffDays = Math.round((end - start) / 86400000) + 1;
+      const prevEnd = new Date(start);
+      prevEnd.setUTCDate(prevEnd.getUTCDate() - 1);
+      const prevStart = new Date(prevEnd);
+      prevStart.setUTCDate(prevStart.getUTCDate() - (diffDays - 1));
+      return {
+        start,
+        end,
+        prevStart,
+        prevEnd,
+        granularity: diffDays > 65 ? "month" : "day",
+      };
+    }
+  }
+
   switch (periodo) {
-    case "hoy":
-      return { start: todayUtc, end: todayUtc, granularity: "day" };
+    case "hoy": {
+      const prev = new Date(todayUtc);
+      prev.setUTCDate(prev.getUTCDate() - 1);
+      return { start: todayUtc, end: todayUtc, prevStart: prev, prevEnd: prev, granularity: "day" };
+    }
     case "7d": {
       const start = new Date(todayUtc);
       start.setUTCDate(start.getUTCDate() - 6);
-      return { start, end: todayUtc, granularity: "day" };
+      const prevEnd = new Date(start);
+      prevEnd.setUTCDate(prevEnd.getUTCDate() - 1);
+      const prevStart = new Date(prevEnd);
+      prevStart.setUTCDate(prevStart.getUTCDate() - 6);
+      return { start, end: todayUtc, prevStart, prevEnd, granularity: "day" };
     }
     case "30d": {
       const start = new Date(todayUtc);
       start.setUTCDate(start.getUTCDate() - 29);
-      return { start, end: todayUtc, granularity: "day" };
+      const prevEnd = new Date(start);
+      prevEnd.setUTCDate(prevEnd.getUTCDate() - 1);
+      const prevStart = new Date(prevEnd);
+      prevStart.setUTCDate(prevStart.getUTCDate() - 29);
+      return { start, end: todayUtc, prevStart, prevEnd, granularity: "day" };
     }
     case "mes": {
       const start = new Date(Date.UTC(y, m - 1, 1));
       const end = new Date(Date.UTC(y, m, 0));
-      return { start, end, granularity: "day" };
+      const prevStart = new Date(Date.UTC(y, m - 2, 1));
+      const prevEnd = new Date(Date.UTC(y, m - 1, 0));
+      return { start, end, prevStart, prevEnd, granularity: "day" };
     }
     case "anio": {
       const start = new Date(Date.UTC(y, 0, 1));
       const end = new Date(Date.UTC(y, 11, 31));
-      return { start, end, granularity: "month" };
+      const prevStart = new Date(Date.UTC(y - 1, 0, 1));
+      const prevEnd = new Date(Date.UTC(y - 1, 11, 31));
+      return { start, end, prevStart, prevEnd, granularity: "month" };
     }
     case "todo":
     default:
-      return { start: null, end: null, granularity: "month" };
+      return { start: null, end: null, prevStart: null, prevEnd: null, granularity: "month" };
   }
+}
+
+function calcDeltaPct(current, previous) {
+  if (previous === null || previous === undefined) return null;
+  if (previous === 0) return current > 0 ? 100 : 0;
+  return Math.round(((current - previous) / previous) * 100);
 }
 
 const MONTH_NAMES = [
@@ -63,9 +116,15 @@ function formatSeriesLabel(key, granularity) {
 export async function getDashboardStats({
   periodo = "mes",
   usuarioId = "todos",
+  desde = "",
+  hasta = "",
 } = {}) {
   const prisma = getPrisma();
-  const { start, end, granularity } = getPeriodRange(periodo);
+  const { start, end, prevStart, prevEnd, granularity } = getPeriodRange(
+    periodo,
+    desde,
+    hasta
+  );
 
   const baseWhere = { estado: "ACTIVA" };
   const allWhere = {};
@@ -79,58 +138,92 @@ export async function getDashboardStats({
     allWhere.creadoPorId = usuarioId;
   }
 
-  const [actas, totalAnuladas, usuarios, ultimasActasRaw] = await Promise.all([
-    prisma.acta.findMany({
-      where: baseWhere,
-      select: {
-        id: true,
-        folio: true,
-        fecha: true,
-        especie: true,
-        genero: true,
-        retiroEnVeterinaria: true,
-        veterinariaNombre: true,
-        pesoKg: true,
-        valorServicio: true,
-        creadoPorId: true,
-        receptorNombre: true,
-        creadoPor: {
-          select: { id: true, nombre: true, email: true },
+  const prevWhere =
+    prevStart && prevEnd
+      ? {
+          estado: "ACTIVA",
+          fecha: { gte: prevStart, lte: prevEnd },
+          ...(usuarioId && usuarioId !== "todos"
+            ? { creadoPorId: usuarioId }
+            : {}),
+        }
+      : null;
+
+  const [actas, totalAnuladas, anuladasByUser, usuarios, ultimasActasRaw, prevAgg] =
+    await Promise.all([
+      prisma.acta.findMany({
+        where: baseWhere,
+        select: {
+          id: true,
+          folio: true,
+          fecha: true,
+          especie: true,
+          genero: true,
+          raza: true,
+          retiroEnVeterinaria: true,
+          veterinariaNombre: true,
+          pesoKg: true,
+          valorServicio: true,
+          tipoServicio: true,
+          estadoOperativo: true,
+          estadoPago: true,
+          medioPago: true,
+          creadoPorId: true,
+          receptorNombre: true,
+          creadoPor: {
+            select: { id: true, nombre: true, email: true },
+          },
         },
-      },
-      orderBy: [{ fecha: "asc" }, { folio: "asc" }],
-    }),
-    prisma.acta.count({
-      where: { ...allWhere, estado: "ANULADA" },
-    }),
-    prisma.usuario.findMany({
-      select: { id: true, nombre: true, email: true, rol: true, activo: true },
-      orderBy: { nombre: "asc" },
-    }),
-    prisma.acta.findMany({
-      where: allWhere,
-      orderBy: [{ fecha: "desc" }, { folio: "desc" }],
-      take: 6,
-      select: {
-        id: true,
-        folio: true,
-        fecha: true,
-        hora: true,
-        estado: true,
-        mascotaNombre: true,
-        clienteNombre: true,
-        especie: true,
-        genero: true,
-        valorServicio: true,
-        retiroEnVeterinaria: true,
-        veterinariaNombre: true,
-        receptorNombre: true,
-        creadoPor: {
-          select: { id: true, nombre: true },
+        orderBy: [{ fecha: "asc" }, { folio: "asc" }],
+      }),
+      prisma.acta.count({
+        where: { ...allWhere, estado: "ANULADA" },
+      }),
+      prisma.acta.groupBy({
+        by: ["creadoPorId"],
+        where: { ...allWhere, estado: "ANULADA" },
+        _count: { id: true },
+      }),
+      prisma.usuario.findMany({
+        select: { id: true, nombre: true, email: true, rol: true, activo: true },
+        orderBy: { nombre: "asc" },
+      }),
+      prisma.acta.findMany({
+        where: allWhere,
+        orderBy: [{ fecha: "desc" }, { folio: "desc" }],
+        take: 6,
+        select: {
+          id: true,
+          folio: true,
+          fecha: true,
+          hora: true,
+          estado: true,
+          mascotaNombre: true,
+          clienteNombre: true,
+          especie: true,
+          genero: true,
+          valorServicio: true,
+          retiroEnVeterinaria: true,
+          veterinariaNombre: true,
+          receptorNombre: true,
+          creadoPor: {
+            select: { id: true, nombre: true },
+          },
         },
-      },
-    }),
-  ]);
+      }),
+      prevWhere
+        ? Promise.all([
+            prisma.acta.aggregate({
+              where: prevWhere,
+              _count: { id: true },
+              _sum: { valorServicio: true },
+            }),
+            prisma.acta.count({
+              where: { ...prevWhere, retiroEnVeterinaria: true },
+            }),
+          ])
+        : Promise.resolve(null),
+    ]);
 
   const totalActas = actas.length;
   const ingresosTotales = actas.reduce(
@@ -252,6 +345,33 @@ export async function getDashboardStats({
     },
   ];
 
+  // Comparativa con período anterior
+  const prevTotalActas = prevAgg ? prevAgg[0]._count.id || 0 : null;
+  const prevIngresos = prevAgg ? Number(prevAgg[0]._sum.valorServicio || 0) : null;
+  const prevTicketPromedio =
+    prevAgg && prevTotalActas > 0
+      ? Math.round(prevIngresos / prevTotalActas)
+      : prevAgg
+      ? 0
+      : null;
+  const prevRetirosVet = prevAgg ? prevAgg[1] || 0 : null;
+  const prevPctRetirosVet =
+    prevAgg && prevTotalActas > 0
+      ? Math.round((prevRetirosVet / prevTotalActas) * 100)
+      : prevAgg
+      ? 0
+      : null;
+
+  const totalConAnuladas = totalActas + totalAnuladas;
+  const tasaAnulacion =
+    totalConAnuladas > 0
+      ? Math.round((totalAnuladas / totalConAnuladas) * 1000) / 10
+      : 0;
+
+  const anuladasMap = new Map(
+    anuladasByUser.map((row) => [row.creadoPorId, row._count.id || 0])
+  );
+
   // Por usuario creador (receptor)
   const userMap = new Map();
   for (const a of actas) {
@@ -261,6 +381,7 @@ export async function getDashboardStats({
         id: uid,
         nombre: a.creadoPor?.nombre || a.receptorNombre || "Sin asignar",
         actas: 0,
+        anuladas: anuladasMap.get(uid) || 0,
         ingresos: 0,
         retirosVet: 0,
       });
@@ -277,6 +398,141 @@ export async function getDashboardStats({
         totalActas > 0 ? Math.round((u.actas / totalActas) * 100) : 0,
     }))
     .sort((a, b) => b.actas - a.actas || b.ingresos - a.ingresos);
+
+  // Distribución por rango de peso
+  const pesoBuckets = [
+    { key: "lt5", label: "< 5 kg", min: 0, max: 5, actas: 0 },
+    { key: "5a15", label: "5–15 kg", min: 5, max: 15, actas: 0 },
+    { key: "15a30", label: "15–30 kg", min: 15, max: 30, actas: 0 },
+    { key: "gt30", label: "> 30 kg", min: 30, max: Infinity, actas: 0 },
+    { key: "sin", label: "Sin peso", min: null, max: null, actas: 0 },
+  ];
+  for (const a of actas) {
+    const p = a.pesoKg !== null ? Number(a.pesoKg) : null;
+    if (p === null || Number.isNaN(p) || p <= 0) {
+      pesoBuckets[4].actas += 1;
+    } else if (p < 5) {
+      pesoBuckets[0].actas += 1;
+    } else if (p < 15) {
+      pesoBuckets[1].actas += 1;
+    } else if (p < 30) {
+      pesoBuckets[2].actas += 1;
+    } else {
+      pesoBuckets[3].actas += 1;
+    }
+  }
+  const porPeso = pesoBuckets.map((b) => ({
+    key: b.key,
+    label: b.label,
+    actas: b.actas,
+    porcentaje: totalActas > 0 ? Math.round((b.actas / totalActas) * 100) : 0,
+  }));
+
+  // Distribución por día de la semana (Lun = 0 ... Dom = 6)
+  const diasLabels = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  const diasCounts = [0, 0, 0, 0, 0, 0, 0];
+  for (const a of actas) {
+    const dateStr = toDateInputValue(a.fecha);
+    const [yy, mm, dd] = dateStr.split("-").map(Number);
+    const utcDay = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay(); // 0=Dom, 1=Lun
+    const idx = utcDay === 0 ? 6 : utcDay - 1;
+    diasCounts[idx] += 1;
+  }
+  const porDiaSemana = diasLabels.map((label, i) => ({
+    label,
+    actas: diasCounts[i],
+  }));
+
+  // Top razas
+  const razaMap = new Map();
+  for (const a of actas) {
+    const rawRaza = (a.raza || "").trim();
+    if (!rawRaza) continue;
+    const normKey = rawRaza.toUpperCase();
+    if (!razaMap.has(normKey)) {
+      razaMap.set(normKey, { nombre: rawRaza, actas: 0 });
+    }
+    razaMap.get(normKey).actas += 1;
+  }
+  const topRazas = Array.from(razaMap.values())
+    .sort((a, b) => b.actas - a.actas)
+    .slice(0, 6);
+
+  // Por tipo de servicio
+  const servicioCounts = { INDIVIDUAL: 0, COMUNITARIO: 0 };
+  const servicioIngresos = { INDIVIDUAL: 0, COMUNITARIO: 0 };
+  for (const a of actas) {
+    const key = a.tipoServicio || "INDIVIDUAL";
+    servicioCounts[key] = (servicioCounts[key] || 0) + 1;
+    servicioIngresos[key] =
+      (servicioIngresos[key] || 0) + Number(a.valorServicio || 0);
+  }
+  const porTipoServicio = ["INDIVIDUAL", "COMUNITARIO"].map((key) => ({
+    key,
+    name: TIPO_SERVICIO_LABEL[key] || key,
+    value: servicioCounts[key] || 0,
+    ingresos: servicioIngresos[key] || 0,
+    porcentaje:
+      totalActas > 0
+        ? Math.round(((servicioCounts[key] || 0) / totalActas) * 100)
+        : 0,
+  }));
+
+  // Por estado operativo
+  const opOrder = ["RECIBIDA", "EN_CREMACION", "LISTA_PARA_ENTREGA", "ENTREGADA"];
+  const opCounts = {};
+  for (const a of actas) {
+    const key = a.estadoOperativo || "RECIBIDA";
+    opCounts[key] = (opCounts[key] || 0) + 1;
+  }
+  const porEstadoOperativo = opOrder.map((key) => ({
+    key,
+    name: ESTADO_OPERATIVO_LABEL[key] || key,
+    value: opCounts[key] || 0,
+    porcentaje:
+      totalActas > 0
+        ? Math.round(((opCounts[key] || 0) / totalActas) * 100)
+        : 0,
+  }));
+
+  // Por estado de pago
+  const pagoCounts = { PAGADO: 0, PENDIENTE: 0 };
+  const pagoMontos = { PAGADO: 0, PENDIENTE: 0 };
+  for (const a of actas) {
+    const key = a.estadoPago || "PENDIENTE";
+    pagoCounts[key] = (pagoCounts[key] || 0) + 1;
+    pagoMontos[key] = (pagoMontos[key] || 0) + Number(a.valorServicio || 0);
+  }
+  const porEstadoPago = ["PAGADO", "PENDIENTE"].map((key) => ({
+    key,
+    name: ESTADO_PAGO_LABEL[key] || key,
+    value: pagoCounts[key] || 0,
+    monto: pagoMontos[key] || 0,
+    porcentaje:
+      totalActas > 0
+        ? Math.round(((pagoCounts[key] || 0) / totalActas) * 100)
+        : 0,
+  }));
+
+  // Por medio de pago
+  const medioMap = new Map();
+  for (const a of actas) {
+    const key = a.medioPago || "NO_SPEC";
+    if (!medioMap.has(key)) {
+      medioMap.set(key, {
+        key,
+        name: key === "NO_SPEC" ? "Sin especificar" : MEDIO_PAGO_LABEL[key] || key,
+        value: 0,
+        monto: 0,
+      });
+    }
+    const entry = medioMap.get(key);
+    entry.value += 1;
+    entry.monto += Number(a.valorServicio || 0);
+  }
+  const porMedioPago = Array.from(medioMap.values()).sort(
+    (a, b) => b.value - a.value
+  );
 
   // Top veterinarias
   const vetMap = new Map();
@@ -304,18 +560,37 @@ export async function getDashboardStats({
   return {
     periodo,
     usuarioId,
+    desde,
+    hasta,
     kpis: {
       totalActas,
       totalAnuladas,
+      tasaAnulacion,
       ingresosTotales,
       ticketPromedio,
       totalRetirosVet,
       porcentajeRetirosVet,
       pesoPromedio,
     },
+    comparativa: {
+      totalActas: calcDeltaPct(totalActas, prevTotalActas),
+      ingresosTotales: calcDeltaPct(ingresosTotales, prevIngresos),
+      ticketPromedio: calcDeltaPct(ticketPromedio, prevTicketPromedio),
+      porcentajeRetirosVet:
+        prevPctRetirosVet !== null
+          ? porcentajeRetirosVet - prevPctRetirosVet
+          : null,
+    },
     serieTemporal,
     porEspecie,
     porGenero,
+    porPeso,
+    porDiaSemana,
+    topRazas,
+    porTipoServicio,
+    porEstadoOperativo,
+    porEstadoPago,
+    porMedioPago,
     porUsuario,
     topVeterinarias,
     usuarios,

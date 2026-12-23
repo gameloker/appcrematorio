@@ -15,7 +15,16 @@ import {
   CalendarClock,
 } from "lucide-react";
 import SignaturePad from "@/components/SignaturePad";
-import { BRAND, ESPECIES, GENEROS, getPrecioPorPeso } from "@/lib/constants";
+import {
+  BRAND,
+  ESPECIES,
+  GENEROS,
+  TIPOS_SERVICIO,
+  ESTADOS_OPERATIVOS,
+  ESTADOS_PAGO,
+  MEDIOS_PAGO,
+  getPrecioPorPeso,
+} from "@/lib/constants";
 import {
   calculateAgeText,
   formatCLP,
@@ -63,6 +72,11 @@ export default function ActaForm({
         ? String(initialActa.valorServicio)
         : "",
     observaciones: initialActa?.observaciones || "",
+    tipoServicio: initialActa?.tipoServicio || "INDIVIDUAL",
+    estadoOperativo: initialActa?.estadoOperativo || "RECIBIDA",
+    estadoPago: initialActa?.estadoPago || "PENDIENTE",
+    medioPago: initialActa?.medioPago || "",
+    canalLlegada: initialActa?.canalLlegada || "",
     firmaCliente: initialActa?.firmaCliente || null,
     firmaReceptor: initialActa?.firmaReceptor || null,
     receptorNombre: initialActa?.receptorNombre || user?.nombre || "",
@@ -548,6 +562,79 @@ export default function ActaForm({
               {BRAND.disclaimer.replace(/^Importante:\s*/i, "")}
             </p>
           </div>
+
+          {/* Servicio, estado operativo y pago */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-border-warm/60">
+            <Field label="Tipo de servicio" error={fieldErrors.tipoServicio}>
+              <select
+                value={form.tipoServicio}
+                onChange={(e) => updateField("tipoServicio", e.target.value)}
+                className={inputCls(fieldErrors.tipoServicio)}
+              >
+                {TIPOS_SERVICIO.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Estado operativo" error={fieldErrors.estadoOperativo}>
+              <select
+                value={form.estadoOperativo}
+                onChange={(e) => updateField("estadoOperativo", e.target.value)}
+                className={inputCls(fieldErrors.estadoOperativo)}
+              >
+                {ESTADOS_OPERATIVOS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Estado de pago" error={fieldErrors.estadoPago}>
+              <select
+                value={form.estadoPago}
+                onChange={(e) => updateField("estadoPago", e.target.value)}
+                className={inputCls(fieldErrors.estadoPago)}
+              >
+                {ESTADOS_PAGO.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Medio de pago" error={fieldErrors.medioPago}>
+              <select
+                value={form.medioPago}
+                onChange={(e) => updateField("medioPago", e.target.value)}
+                className={inputCls(fieldErrors.medioPago)}
+              >
+                <option value="">Sin especificar</option>
+                {MEDIOS_PAGO.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          <Field
+            label="Canal de llegada (opcional)"
+            error={fieldErrors.canalLlegada}
+          >
+            <input
+              type="text"
+              value={form.canalLlegada}
+              onChange={(e) => updateField("canalLlegada", e.target.value)}
+              placeholder="Ej: Veterinaria, Instagram, Recomendación, Web..."
+              className={inputCls(fieldErrors.canalLlegada)}
+            />
+          </Field>
 
           <Field
             label="Observaciones adicionales"

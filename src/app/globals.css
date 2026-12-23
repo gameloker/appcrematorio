@@ -62,31 +62,69 @@ input[type="time"]::-webkit-date-and-time-value {
   text-align: left;
 }
 
-/* Impresión fiel del Acta de Recepción Mascota en 1 hoja */
+/* Impresión fiel del Acta de Recepción Mascota en 1 hoja (Carta / A4) */
 @media print {
   @page {
-    size: A4 portrait;
-    margin: 10mm;
+    size: letter portrait;
+    margin: 5mm;
   }
 
   html,
   body {
     background: #ffffff !important;
     color: #1f1a16 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
   }
 
   .no-print {
     display: none !important;
   }
 
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+  }
+
   .print-sheet {
     box-shadow: none !important;
-    border: 1.5px solid #2b241e !important;
-    border-radius: 0 !important;
+    border: 1px solid #e6dfd1 !important;
+    border-top: 3px solid #c9932b !important;
+    border-radius: 6px !important;
     margin: 0 !important;
-    padding: 14px 18px !important;
+    padding: 10px 14px !important;
     max-width: 100% !important;
     width: 100% !important;
-    break-inside: avoid;
+    font-size: 10.5px !important;
+    line-height: 1.25 !important;
+    zoom: 0.82;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    page-break-after: avoid !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-sheet > * + * {
+    margin-top: 8px !important;
+  }
+
+  .print-sheet header {
+    padding: 8px 12px !important;
+  }
+
+  .print-sheet section {
+    padding: 8px 10px !important;
+  }
+
+  .print-sheet img {
+    max-height: 54px !important;
+    width: auto !important;
   }
 }

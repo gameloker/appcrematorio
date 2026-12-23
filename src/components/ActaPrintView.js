@@ -19,7 +19,17 @@ import {
   Download,
 } from "lucide-react";
 import PetMemoriesLogo from "@/components/PetMemoriesLogo";
-import { BRAND } from "@/lib/constants";
+import {
+  BRAND,
+  ESTADOS_OPERATIVOS,
+  ESTADO_OPERATIVO_LABEL,
+  ESTADO_OPERATIVO_COLOR,
+  ESTADOS_PAGO,
+  ESTADO_PAGO_LABEL,
+  ESTADO_PAGO_COLOR,
+  MEDIOS_PAGO,
+  TIPO_SERVICIO_LABEL,
+} from "@/lib/constants";
 import {
   buildWhatsAppLink,
   formatCLP,
@@ -32,6 +42,7 @@ export default function ActaPrintView({ initialActa, canEdit }) {
   const router = useRouter();
   const [acta, setActa] = useState(initialActa);
   const [toggling, setToggling] = useState(false);
+  const [savingQuick, setSavingQuick] = useState(false);
   const [sharingPdf, setSharingPdf] = useState(false);
   const [pdfNotice, setPdfNotice] = useState("");
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
@@ -164,6 +175,31 @@ export default function ActaPrintView({ initialActa, canEdit }) {
     }
   }
 
+  function handlePrintPdf() {
+    setPdfNotice("");
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.src = pdfUrl;
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.open(pdfUrl, "_blank", "noopener,noreferrer");
+      } finally {
+        setTimeout(() => {
+          iframe.remove();
+        }, 60000);
+      }
+    };
+    document.body.appendChild(iframe);
+  }
+
   async function handleToggleEstado() {
     const nextEstado = isAnulada ? "ACTIVA" : "ANULADA";
     const confirmed = window.confirm(
@@ -194,21 +230,69 @@ export default function ActaPrintView({ initialActa, canEdit }) {
     }
   }
 
+  async function handleQuickOperativo(nextOperativo) {
+    setSavingQuick(true);
+    try {
+      const res = await fetch(`/api/actas/${acta.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "updateOperativo",
+          estadoOperativo: nextOperativo,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.acta) {
+        setActa(json.acta);
+        router.refresh();
+      } else {
+        alert(json.error || "No se pudo actualizar el estado operativo.");
+      }
+    } finally {
+      setSavingQuick(false);
+    }
+  }
+
+  async function handleQuickPago(nextEstadoPago, nextMedioPago) {
+    setSavingQuick(true);
+    try {
+      const res = await fetch(`/api/actas/${acta.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "updatePago",
+          estadoPago: nextEstadoPago,
+          ...(nextMedioPago !== undefined ? { medioPago: nextMedioPago } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.acta) {
+        setActa(json.acta);
+        router.refresh();
+      } else {
+        alert(json.error || "No se pudo actualizar el pago.");
+      }
+    } finally {
+      setSavingQuick(false);
+    }
+  }
+
   return (
     <div className="space-y-4 max-w-3xl mx-auto">
       {/* Barra de acciones (oculta al imprimir) */}
-      <div className="no-print space-y-2.5">
+      <div className="no-print space-y-3">
+        {/* Fila 1: Título, badges de color y acciones de edición */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
             <Link
               href="/actas"
-              className="w-9 h-9 rounded-xl bg-surface border border-border-warm flex items-center justify-center text-ink hover:bg-surface-muted"
+              className="w-9 h-9 rounded-xl bg-surface border border-border-warm flex items-center justify-center text-ink hover:bg-surface-muted shrink-0"
               aria-label="Volver al listado"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="font-serif text-xl font-semibold text-ink tabular-nums">
                   Acta N°{folioStr}
                 </h1>
@@ -221,92 +305,113 @@ export default function ActaPrintView({ initialActa, canEdit }) {
                 >
                   {isAnulada ? "Anulada" : "Activa"}
                 </span>
+                <span
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                    ESTADO_OPERATIVO_COLOR[acta.estadoOperativo] ||
+                    ESTADO_OPERATIVO_COLOR.RECIBIDA
+                  }`}
+                >
+                  {ESTADO_OPERATIVO_LABEL[acta.estadoOperativo] || "Recibida"}
+                </span>
+                <span
+                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                    ESTADO_PAGO_COLOR[acta.estadoPago] ||
+                    ESTADO_PAGO_COLOR.PENDIENTE
+                  }`}
+                >
+                  {ESTADO_PAGO_LABEL[acta.estadoPago] || "Pendiente"}
+                </span>
               </div>
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted mt-0.5">
                 Creada por {acta.creadoPor?.nombre || acta.receptorNombre}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={sharingPdf}
-              onClick={handleSendPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-[#3c332b] transition cursor-pointer disabled:opacity-60"
-            >
-              {sharingPdf ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#f1cb77]" />
-              ) : (
-                <Share2 className="w-4 h-4 text-[#f1cb77]" />
-              )}
-              {sharingPdf ? "Generando..." : "Enviar PDF"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPdfNotice("");
-                setPdfPreviewOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink text-sm font-semibold hover:bg-[#f6ead0] transition cursor-pointer"
-            >
-              <FileText className="w-4 h-4 text-gold-dark" />
-              Ver PDF
-            </button>
-
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition cursor-pointer"
-            >
-              <Printer className="w-4 h-4 text-muted" />
-              Imprimir
-            </button>
-
-            {whatsappUrl && (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#edf4f0] border border-[#c1dacb] text-[#2f5d43] text-sm font-medium hover:bg-[#e1efe7] transition"
+          {canEdit && (
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+              <Link
+                href={`/actas/${acta.id}/editar`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition"
               >
-                <MessageCircle className="w-4 h-4" />
-                WhatsApp
-              </a>
-            )}
+                <Pencil className="w-4 h-4 text-muted" />
+                Editar
+              </Link>
+              <button
+                type="button"
+                disabled={toggling}
+                onClick={handleToggleEstado}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-medium transition cursor-pointer disabled:opacity-60 ${
+                  isAnulada
+                    ? "bg-[#edf4f0] border-[#c1dacb] text-[#2f5d43] hover:bg-[#e1efe7]"
+                    : "bg-[#fbf1f1] border-[#e3b5b5] text-[#9e4f4f] hover:bg-[#f6e3e3]"
+                }`}
+              >
+                {toggling ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : isAnulada ? (
+                  <RotateCcw className="w-4 h-4" />
+                ) : (
+                  <Ban className="w-4 h-4" />
+                )}
+                {isAnulada ? "Reactivar" : "Anular"}
+              </button>
+            </div>
+          )}
+        </div>
 
-            {canEdit && (
-              <>
-                <Link
-                  href={`/actas/${acta.id}/editar`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition"
-                >
-                  <Pencil className="w-4 h-4 text-muted" />
-                  Editar
-                </Link>
-                <button
-                  type="button"
-                  disabled={toggling}
-                  onClick={handleToggleEstado}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm font-medium transition cursor-pointer disabled:opacity-60 ${
-                    isAnulada
-                      ? "bg-[#edf4f0] border-[#c1dacb] text-[#2f5d43] hover:bg-[#e1efe7]"
-                      : "bg-[#fbf1f1] border-[#e3b5b5] text-[#9e4f4f] hover:bg-[#f6e3e3]"
-                  }`}
-                >
-                  {toggling ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : isAnulada ? (
-                    <RotateCcw className="w-4 h-4" />
-                  ) : (
-                    <Ban className="w-4 h-4" />
-                  )}
-                  {isAnulada ? "Reactivar" : "Anular"}
-                </button>
-              </>
+        {/* Fila 2: Botones principales ordenados en grilla */}
+        <div
+          className={`grid gap-2 ${
+            whatsappUrl ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+          }`}
+        >
+          <button
+            type="button"
+            disabled={sharingPdf}
+            onClick={handleSendPdf}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-[#3c332b] transition cursor-pointer disabled:opacity-60"
+          >
+            {sharingPdf ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#f1cb77]" />
+            ) : (
+              <Share2 className="w-4 h-4 text-[#f1cb77]" />
             )}
-          </div>
+            {sharingPdf ? "Generando..." : "Enviar PDF"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPdfNotice("");
+              setPdfPreviewOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink text-sm font-semibold hover:bg-[#f6ead0] transition cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-gold-dark" />
+            Ver PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintPdf}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface border border-border-warm text-sm font-medium text-ink hover:bg-surface-muted transition cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-muted" />
+            Imprimir
+          </button>
+
+          {whatsappUrl && (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#edf4f0] border border-[#c1dacb] text-[#2f5d43] text-sm font-medium hover:bg-[#e1efe7] transition"
+            >
+              <MessageCircle className="w-4 h-4" />
+              WhatsApp
+            </a>
+          )}
         </div>
 
         {pdfNotice && (
@@ -319,8 +424,99 @@ export default function ActaPrintView({ initialActa, canEdit }) {
         )}
       </div>
 
-      {/* Hoja fiel al Acta física de PetMemories */}
-      <article className="print-sheet relative bg-white border-2 border-ink/85 rounded-2xl shadow-sm p-5 sm:p-8 text-ink space-y-4 overflow-hidden">
+      {/* Panel rápido operativo y de pago (oculto al imprimir) */}
+      <div className="no-print bg-surface border border-border-warm rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-ink">
+              Gestión operativa y pago
+            </h2>
+            <p className="text-xs text-muted">
+              Servicio:{" "}
+              <strong className="text-ink">
+                {TIPO_SERVICIO_LABEL[acta.tipoServicio] || "Individual"}
+              </strong>
+              {acta.canalLlegada ? ` · Canal: ${acta.canalLlegada}` : ""}
+            </p>
+          </div>
+          {savingQuick && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-gold-dark">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Guardando...
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-muted">
+              Estado operativo
+            </label>
+            <select
+              disabled={!canEdit || savingQuick}
+              value={acta.estadoOperativo || "RECIBIDA"}
+              onChange={(e) => handleQuickOperativo(e.target.value)}
+              className={`w-full rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold/40 disabled:opacity-60 transition ${
+                ESTADO_OPERATIVO_COLOR[acta.estadoOperativo] ||
+                ESTADO_OPERATIVO_COLOR.RECIBIDA
+              }`}
+            >
+              {ESTADOS_OPERATIVOS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-muted">
+              Estado de pago
+            </label>
+            <select
+              disabled={!canEdit || savingQuick}
+              value={acta.estadoPago || "PENDIENTE"}
+              onChange={(e) =>
+                handleQuickPago(e.target.value, acta.medioPago || "")
+              }
+              className={`w-full rounded-xl px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-gold/40 disabled:opacity-60 transition ${
+                ESTADO_PAGO_COLOR[acta.estadoPago] ||
+                ESTADO_PAGO_COLOR.PENDIENTE
+              }`}
+            >
+              {ESTADOS_PAGO.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-medium text-muted">
+              Medio de pago
+            </label>
+            <select
+              disabled={!canEdit || savingQuick}
+              value={acta.medioPago || ""}
+              onChange={(e) =>
+                handleQuickPago(acta.estadoPago || "PENDIENTE", e.target.value)
+              }
+              className="w-full rounded-xl border border-border-warm bg-background px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-gold/40 disabled:opacity-60"
+            >
+              <option value="">Sin especificar</option>
+              {MEDIOS_PAGO.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Hoja de Acta PetMemories con diseño cálido y profesional */}
+      <article className="print-sheet relative bg-white border border-border-warm border-t-4 border-t-[#C9932B] rounded-2xl shadow-sm p-6 sm:p-9 text-ink space-y-6 overflow-hidden">
         {isAnulada && (
           <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center opacity-15 rotate-[-24deg]">
             <span className="text-7xl font-black tracking-widest border-8 border-[#9e4f4f] text-[#9e4f4f] px-6 py-2 rounded-xl">
@@ -329,46 +525,62 @@ export default function ActaPrintView({ initialActa, canEdit }) {
           </div>
         )}
 
-        {/* Encabezado */}
-        <header className="text-center space-y-2 border-b-2 border-ink pb-3">
-          <h2 className="text-lg sm:text-xl font-bold tracking-wide uppercase">
+        {/* Encabezado elegante */}
+        <header className="text-center space-y-3 bg-[#FBF8F1] border border-[#EDE3CE] rounded-xl px-4 py-5">
+          <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-gold-dark">
+            {BRAND.name}
+          </p>
+          <h2 className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-ink">
             {BRAND.documentTitle}
           </h2>
-          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-10 text-sm pt-1">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">Fecha:</span>
-              <span className="border-b border-ink px-3 pb-0.5 min-w-[115px] font-medium tabular-nums">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1 text-xs sm:text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6DFD1] px-3.5 py-1">
+              <span className="text-muted font-medium">Fecha:</span>
+              <span className="font-semibold text-ink tabular-nums">
                 {formatDateCL(acta.fecha)}
               </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">Hora:</span>
-              <span className="border-b border-ink px-3 pb-0.5 min-w-[85px] font-medium tabular-nums">
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6DFD1] px-3.5 py-1">
+              <span className="text-muted font-medium">Hora:</span>
+              <span className="font-semibold text-ink tabular-nums">
                 {acta.hora}
               </span>
-            </div>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-soft border border-[#E6CF98] px-3.5 py-1">
+              <span className="text-gold-dark font-semibold tabular-nums">
+                Folio N°{folioStr}
+              </span>
+            </span>
           </div>
         </header>
 
         {/* Bloque Cliente / Tutor */}
-        <section className="space-y-2.5 text-sm">
-          <LineRow label="Cliente/Tutor" value={acta.clienteNombre} />
-          <LineRow label="Dirección" value={acta.clienteDireccion} />
-          <LineRow label="Teléfono" value={acta.clienteTelefono} />
-          <LineRow label="Correo@" value={acta.clienteCorreo} />
+        <section className="space-y-3 text-sm">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-dark border-b border-border-warm pb-1.5">
+            Datos del Cliente / Tutor
+          </h3>
+          <div className="space-y-2.5">
+            <LineRow label="Cliente/Tutor" value={acta.clienteNombre} />
+            <LineRow label="Dirección" value={acta.clienteDireccion} />
+            <LineRow label="Teléfono" value={acta.clienteTelefono} />
+            <LineRow label="Correo@" value={acta.clienteCorreo} />
 
-          <div className="flex flex-wrap items-center gap-3 pt-1.5">
-            <span className="font-semibold mr-1">Retiro en veterinaria</span>
-            <CheckBox label="Sí" checked={acta.retiroEnVeterinaria} />
-            <span className="flex-1 min-w-[140px] border-b border-ink px-2 pb-0.5 font-medium uppercase text-xs sm:text-sm">
-              {acta.retiroEnVeterinaria ? acta.veterinariaNombre || "" : ""}
-            </span>
-            <CheckBox label="No" checked={!acta.retiroEnVeterinaria} />
+            <div className="flex flex-wrap items-center gap-3 pt-1.5">
+              <span className="font-medium text-muted mr-1">Retiro en veterinaria</span>
+              <CheckBox label="Sí" checked={acta.retiroEnVeterinaria} />
+              <span className="flex-1 min-w-[140px] border-b border-border-warm px-2 pb-0.5 font-medium uppercase text-xs sm:text-sm text-ink">
+                {acta.retiroEnVeterinaria ? acta.veterinariaNombre || "" : ""}
+              </span>
+              <CheckBox label="No" checked={!acta.retiroEnVeterinaria} />
+            </div>
           </div>
         </section>
 
         {/* Bloque Mascota */}
-        <section className="border-2 border-ink rounded-lg p-3.5 sm:p-4 space-y-3 text-sm">
+        <section className="bg-[#FCFBF8] border border-[#E6DFD1] rounded-xl p-4 sm:p-5 space-y-3.5 text-sm">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gold-dark border-b border-[#E6DFD1] pb-1.5">
+            Datos de la Mascota
+          </h3>
           <LineRow
             label="Nombre mascota"
             value={acta.mascotaNombre}

@@ -80,6 +80,25 @@ export const actaSchema = z
       .or(z.literal("")),
     retiroEnVeterinaria: z.boolean().default(false),
     veterinariaNombre: z.string().trim().max(160).optional().or(z.literal("")),
+    veterinariaId: z.string().trim().max(64).optional().nullable().or(z.literal("")),
+    tipoServicio: z
+      .enum(["INDIVIDUAL", "COMUNITARIO"])
+      .default("INDIVIDUAL")
+      .optional(),
+    estadoOperativo: z
+      .enum(["RECIBIDA", "EN_CREMACION", "LISTA_PARA_ENTREGA", "ENTREGADA"])
+      .default("RECIBIDA")
+      .optional(),
+    medioPago: z
+      .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"])
+      .optional()
+      .nullable()
+      .or(z.literal("")),
+    estadoPago: z
+      .enum(["PENDIENTE", "PAGADO"])
+      .default("PENDIENTE")
+      .optional(),
+    canalLlegada: z.string().trim().max(80).optional().or(z.literal("")),
     mascotaNombre: z
       .string()
       .trim()

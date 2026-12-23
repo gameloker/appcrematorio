@@ -6,6 +6,7 @@ import {
   BarChart3,
   FileText,
   Plus,
+  Stethoscope,
   Users,
   UserCircle,
   LogOut,
@@ -41,6 +42,13 @@ export default function AppShell({ user, children }) {
       icon: FileText,
       active: pathname === "/actas" || (pathname.startsWith("/actas/") && pathname !== "/actas/nueva"),
     },
+    {
+      href: "/veterinarias",
+      label: "Veterinarias",
+      shortLabel: "Vets",
+      icon: Stethoscope,
+      active: pathname.startsWith("/veterinarias"),
+    },
     ...(isAdmin
       ? [
           {
@@ -62,7 +70,7 @@ export default function AppShell({ user, children }) {
   ];
 
   return (
-    <div className="min-h-screen bg-background flex flex-col md:flex-row">
+    <div className="min-h-screen bg-background flex flex-col md:flex-row print:min-h-0 print:block">
       {/* Sidebar escritorio */}
       <aside className="no-print hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 bg-surface border-r border-border-warm z-30">
         <div className="flex items-center gap-3 px-5 py-5 border-b border-border-warm">

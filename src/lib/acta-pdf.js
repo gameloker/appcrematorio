@@ -22,9 +22,12 @@ const COLORS = {
   gold: rgb(201 / 255, 147 / 255, 43 / 255),
   goldDark: rgb(166 / 255, 118 / 255, 28 / 255),
   goldSoft: rgb(251 / 255, 244 / 255, 227 / 255),
+  goldBorder: rgb(230 / 255, 207 / 255, 152 / 255),
+  creamHeader: rgb(251 / 255, 248 / 255, 241 / 255),
+  creamHeaderBorder: rgb(237 / 255, 227 / 255, 206 / 255),
   ribbon: rgb(248 / 255, 235 / 255, 199 / 255),
   borderWarm: rgb(230 / 255, 223 / 255, 209 / 255),
-  softPaper: rgb(250 / 255, 248 / 255, 244 / 255),
+  softPaper: rgb(252 / 255, 251 / 255, 248 / 255),
   anulada: rgb(158 / 255, 79 / 255, 79 / 255),
 };
 
@@ -152,8 +155,8 @@ function drawCheckBox(page, font, label, checked, x, yBaseline, size = 10) {
     y: boxY,
     width: boxSize,
     height: boxSize,
-    color: COLORS.white,
-    borderColor: COLORS.ink,
+    color: checked ? COLORS.goldSoft : COLORS.white,
+    borderColor: checked ? COLORS.goldDark : COLORS.borderWarm,
     borderWidth: 1,
   });
 
@@ -163,13 +166,13 @@ function drawCheckBox(page, font, label, checked, x, yBaseline, size = 10) {
       start: { x: boxX + 3, y: boxY + 6.5 },
       end: { x: boxX + 6, y: boxY + 3.2 },
       thickness: 1.8,
-      color: COLORS.ink,
+      color: COLORS.goldDark,
     });
     page.drawLine({
       start: { x: boxX + 6, y: boxY + 3.2 },
       end: { x: boxX + 11.2, y: boxY + 10.6 },
       thickness: 1.8,
-      color: COLORS.ink,
+      color: COLORS.goldDark,
     });
   }
 
@@ -203,8 +206,8 @@ function drawLineRow(page, fontBold, fontRegular, label, value, y, opts = {}) {
   page.drawLine({
     start: { x: lineStartX, y: y - 3 },
     end: { x: lineEndX, y: y - 3 },
-    thickness: 0.9,
-    color: COLORS.ink,
+    thickness: 0.75,
+    color: COLORS.borderWarm,
   });
 
   const valueText = truncateText(
@@ -246,8 +249,8 @@ function drawBoxRow(page, fontBold, fontRegular, label, value, x, y, totalWidth)
     width: boxWidth,
     height: boxHeight,
     color: COLORS.white,
-    borderColor: COLORS.ink,
-    borderWidth: 0.9,
+    borderColor: COLORS.borderWarm,
+    borderWidth: 0.85,
   });
 
   const valueText = truncateText(value, fontRegular, 9.5, boxWidth - 10);
@@ -328,96 +331,118 @@ export async function generateActaPdf(acta) {
   const fontSerifBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
   const fontMonoBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
 
-  // Hoja blanca con marco principal
+  // Hoja blanca con marco suave cálido + acento superior dorado
   page.drawRectangle({
     x: OUTER_MARGIN,
     y: OUTER_MARGIN,
     width: PAGE_WIDTH - OUTER_MARGIN * 2,
     height: PAGE_HEIGHT - OUTER_MARGIN * 2,
     color: COLORS.white,
-    borderColor: COLORS.ink,
-    borderWidth: 1.6,
+    borderColor: COLORS.borderWarm,
+    borderWidth: 1.2,
+  });
+  page.drawRectangle({
+    x: OUTER_MARGIN,
+    y: PAGE_HEIGHT - OUTER_MARGIN - 5,
+    width: PAGE_WIDTH - OUTER_MARGIN * 2,
+    height: 5,
+    color: COLORS.gold,
   });
 
-  let y = PAGE_HEIGHT - OUTER_MARGIN - 36;
+  // === Encabezado memorial en crema ===
+  const headerTop = PAGE_HEIGHT - OUTER_MARGIN - 18;
+  const headerHeight = 82;
+  const headerBottom = headerTop - headerHeight;
+  page.drawRectangle({
+    x: LEFT,
+    y: headerBottom,
+    width: CONTENT_WIDTH,
+    height: headerHeight,
+    color: COLORS.creamHeader,
+    borderColor: COLORS.creamHeaderBorder,
+    borderWidth: 1,
+  });
 
-  // === Encabezado ===
+  const eyebrow = sanitizeText(BRAND.name.toUpperCase());
+  const eyebrowSize = 8.5;
+  const eyebrowW = fontBold.widthOfTextAtSize(eyebrow, eyebrowSize);
+  page.drawText(eyebrow, {
+    x: (PAGE_WIDTH - eyebrowW) / 2,
+    y: headerTop - 20,
+    size: eyebrowSize,
+    font: fontBold,
+    color: COLORS.goldDark,
+  });
+
   const titleText = sanitizeText(BRAND.documentTitle);
   const titleSize = 16;
-  const titleWidth = fontBold.widthOfTextAtSize(titleText, titleSize);
+  const titleWidth = fontSerifBold.widthOfTextAtSize(titleText, titleSize);
   page.drawText(titleText, {
     x: (PAGE_WIDTH - titleWidth) / 2,
-    y,
+    y: headerTop - 42,
     size: titleSize,
+    font: fontSerifBold,
+    color: COLORS.ink,
+  });
+
+  // Badges de Fecha, Hora y Folio
+  const pillY = headerBottom + 12;
+  const pillH = 19;
+  const fechaPillText = `Fecha: ${formatDateCL(acta.fecha)}`;
+  const horaPillText = `Hora: ${sanitizeText(acta.hora)}`;
+  const folioPillText = `Folio N°${folio}`;
+
+  const fechaPillW = fontBold.widthOfTextAtSize(fechaPillText, 8.8) + 18;
+  const horaPillW = fontBold.widthOfTextAtSize(horaPillText, 8.8) + 18;
+  const folioPillW = fontBold.widthOfTextAtSize(folioPillText, 8.8) + 18;
+  const pillsGap = 10;
+  const totalPillsW = fechaPillW + horaPillW + folioPillW + pillsGap * 2;
+  let pillX = (PAGE_WIDTH - totalPillsW) / 2;
+
+  const drawPill = (text, w, bg, border, textColor) => {
+    page.drawRectangle({
+      x: pillX,
+      y: pillY,
+      width: w,
+      height: pillH,
+      color: bg,
+      borderColor: border,
+      borderWidth: 0.85,
+    });
+    const tw = fontBold.widthOfTextAtSize(text, 8.8);
+    page.drawText(text, {
+      x: pillX + (w - tw) / 2,
+      y: pillY + 6,
+      size: 8.8,
+      font: fontBold,
+      color: textColor,
+    });
+    pillX += w + pillsGap;
+  };
+
+  drawPill(fechaPillText, fechaPillW, COLORS.white, COLORS.borderWarm, COLORS.ink);
+  drawPill(horaPillText, horaPillW, COLORS.white, COLORS.borderWarm, COLORS.ink);
+  drawPill(folioPillText, folioPillW, COLORS.goldSoft, COLORS.goldBorder, COLORS.goldDark);
+
+  let y = headerBottom - 20;
+
+  // === Bloque Cliente / Tutor ===
+  page.drawText("DATOS DEL CLIENTE / TUTOR", {
+    x: LEFT,
+    y,
+    size: 8,
     font: fontBold,
-    color: COLORS.ink,
+    color: COLORS.goldDark,
   });
-
-  y -= 28;
-  const fechaLabel = "Fecha:";
-  const fechaVal = formatDateCL(acta.fecha);
-  const horaLabel = "Hora:";
-  const horaVal = sanitizeText(acta.hora);
-
-  const centerX = PAGE_WIDTH / 2;
-  // Bloque Fecha
-  const fechaBlockX = centerX - 165;
-  page.drawText(fechaLabel, {
-    x: fechaBlockX,
-    y,
-    size: 10.5,
-    font: fontBold,
-    color: COLORS.ink,
-  });
-  page.drawLine({
-    start: { x: fechaBlockX + 38, y: y - 3 },
-    end: { x: fechaBlockX + 132, y: y - 3 },
-    thickness: 0.9,
-    color: COLORS.ink,
-  });
-  const fechaValW = fontRegular.widthOfTextAtSize(fechaVal, 10.5);
-  page.drawText(fechaVal, {
-    x: fechaBlockX + 38 + (94 - fechaValW) / 2,
-    y,
-    size: 10.5,
-    font: fontRegular,
-    color: COLORS.ink,
-  });
-
-  // Bloque Hora
-  const horaBlockX = centerX + 25;
-  page.drawText(horaLabel, {
-    x: horaBlockX,
-    y,
-    size: 10.5,
-    font: fontBold,
-    color: COLORS.ink,
-  });
-  page.drawLine({
-    start: { x: horaBlockX + 32, y: y - 3 },
-    end: { x: horaBlockX + 106, y: y - 3 },
-    thickness: 0.9,
-    color: COLORS.ink,
-  });
-  const horaValW = fontRegular.widthOfTextAtSize(horaVal, 10.5);
-  page.drawText(horaVal, {
-    x: horaBlockX + 32 + (74 - horaValW) / 2,
-    y,
-    size: 10.5,
-    font: fontRegular,
-    color: COLORS.ink,
-  });
-
-  y -= 16;
+  y -= 5;
   page.drawLine({
     start: { x: LEFT, y },
     end: { x: RIGHT, y },
-    thickness: 1.6,
-    color: COLORS.ink,
+    thickness: 0.8,
+    color: COLORS.borderWarm,
   });
 
-  // === Bloque Cliente / Tutor ===
-  y -= 28;
+  y -= 22;
   drawLineRow(page, fontBold, fontRegular, "Cliente/Tutor", acta.clienteNombre, y);
   y -= 26;
   drawLineRow(page, fontBold, fontRegular, "Dirección", acta.clienteDireccion, y);
@@ -465,9 +490,9 @@ export async function generateActaPdf(acta) {
   drawCheckBox(page, fontRegular, "No", !acta.retiroEnVeterinaria, vetLineEnd + 10, y, 10);
 
   // === Bloque Mascota ===
-  y -= 22;
+  y -= 20;
   const petBoxTop = y;
-  const petBoxHeight = 205;
+  const petBoxHeight = 220;
   const petBoxBottom = petBoxTop - petBoxHeight;
 
   page.drawRectangle({
@@ -475,14 +500,31 @@ export async function generateActaPdf(acta) {
     y: petBoxBottom,
     width: CONTENT_WIDTH,
     height: petBoxHeight,
-    color: COLORS.white,
-    borderColor: COLORS.ink,
-    borderWidth: 1.5,
+    color: COLORS.softPaper,
+    borderColor: COLORS.borderWarm,
+    borderWidth: 1,
   });
 
   const petLeft = LEFT + 14;
   const petWidth = CONTENT_WIDTH - 28;
-  let py = petBoxTop - 26;
+  let py = petBoxTop - 18;
+
+  page.drawText("DATOS DE LA MASCOTA", {
+    x: petLeft,
+    y: py,
+    size: 8,
+    font: fontBold,
+    color: COLORS.goldDark,
+  });
+  py -= 5;
+  page.drawLine({
+    start: { x: petLeft, y: py },
+    end: { x: petLeft + petWidth, y: py },
+    thickness: 0.8,
+    color: COLORS.borderWarm,
+  });
+
+  py -= 20;
 
   drawLineRow(page, fontBold, fontRegular, "Nombre mascota", acta.mascotaNombre, py, {
     x: petLeft,
@@ -700,8 +742,8 @@ export async function generateActaPdf(acta) {
     y: y - noteHeight,
     width: CONTENT_WIDTH,
     height: noteHeight,
-    color: COLORS.softPaper,
-    borderColor: COLORS.ink,
+    color: COLORS.goldSoft,
+    borderColor: COLORS.goldBorder,
     borderWidth: 0.9,
   });
   disclaimerLines.forEach((line, idx) => {
