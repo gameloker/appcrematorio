@@ -45,6 +45,22 @@ export const ESTADOS_ACTA = [
   { value: "ANULADA", label: "Anulada" },
 ];
 
+export const ADICIONALES_OPTIONS = [
+  { value: "ANFORA", label: "Ánfora" },
+  { value: "RELICARIO", label: "Relicario" },
+  { value: "ALTAR", label: "Altar" },
+  { value: "LAMPARA", label: "Lámpara" },
+  { value: "CUADRO", label: "Cuadro" },
+];
+
+export const ADICIONAL_LABEL = {
+  ANFORA: "Ánfora",
+  RELICARIO: "Relicario",
+  ALTAR: "Altar",
+  LAMPARA: "Lámpara",
+  CUADRO: "Cuadro",
+};
+
 export const ESTADOS_OPERATIVOS = [
   { value: "RECIBIDA", label: "Recibida" },
   { value: "EN_CREMACION", label: "En cremación" },

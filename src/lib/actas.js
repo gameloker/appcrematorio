@@ -36,6 +36,7 @@ export function serializeActa(acta) {
         ? Number(acta.pesoKg)
         : null,
     valorServicio: Number(acta.valorServicio),
+    adicionales: Array.isArray(acta.adicionales) ? acta.adicionales : [],
     observaciones: acta.observaciones || "",
     firmaCliente: acta.firmaCliente || null,
     firmaReceptor: acta.firmaReceptor || null,
@@ -71,6 +72,16 @@ export async function getNextFolio() {
 
 export async function getVeterinariasSugeridas() {
   const prisma = getPrisma();
+  const catalogo = await prisma.veterinaria.findMany({
+    where: { activa: true },
+    orderBy: { nombre: "asc" },
+    select: { nombre: true },
+  });
+
+  if (catalogo.length > 0) {
+    return catalogo.map((v) => v.nombre.trim()).filter(Boolean);
+  }
+
   const rows = await prisma.acta.groupBy({
     by: ["veterinariaNombre"],
     where: {

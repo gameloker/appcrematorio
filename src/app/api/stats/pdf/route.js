@@ -157,6 +157,47 @@ export async function GET(request) {
       ]
     );
 
+    if (stats.egresos) {
+      drawSection(
+        "Gastos / Egresos y balance",
+        [
+          ["Ingresos (actas activas)", formatCLP(stats.kpis.ingresosTotales)],
+          [
+            `Egresos (${stats.egresos.cantidadGastos} reg.)`,
+            formatCLP(stats.egresos.totalGastos),
+          ],
+          [
+            "Resultado neto",
+            `${formatCLP(stats.egresos.utilidadNeta)}${
+              stats.kpis.ingresosTotales > 0
+                ? ` (Margen ${stats.egresos.margenPct}%)`
+                : ""
+            }`,
+          ],
+        ]
+      );
+
+      if (stats.egresos.porCategoria.length > 0) {
+        drawSection(
+          "Gastos por categoría",
+          stats.egresos.porCategoria.map((c) => [
+            `${c.nombre} (${c.cantidad})`,
+            `${formatCLP(c.monto)} (${c.porcentaje}%)`,
+          ])
+        );
+      }
+
+      if (stats.egresos.porSubcategoria.length > 0) {
+        drawSection(
+          "Gastos por subcategoría",
+          stats.egresos.porSubcategoria.map((s) => [
+            `${s.nombre} · ${s.categoriaNombre} (${s.cantidad})`,
+            `${formatCLP(s.monto)} (${s.porcentaje}%)`,
+          ])
+        );
+      }
+    }
+
     drawSection(
       "Por especie",
       stats.porEspecie.map((s) => [

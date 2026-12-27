@@ -7,6 +7,8 @@ import {
   ESTADO_OPERATIVO_LABEL,
   ESTADO_PAGO_LABEL,
   MEDIO_PAGO_LABEL,
+  ADICIONALES_OPTIONS,
+  ADICIONAL_LABEL,
 } from "@/lib/constants";
 
 function parseIsoDateUtc(str) {
@@ -164,6 +166,7 @@ export async function getDashboardStats({
           veterinariaNombre: true,
           pesoKg: true,
           valorServicio: true,
+          adicionales: true,
           tipoServicio: true,
           estadoOperativo: true,
           estadoPago: true,
@@ -557,6 +560,160 @@ export async function getDashboardStats({
     valorServicio: Number(a.valorServicio),
   }));
 
+  // Gastos / Egresos en el mismo período (defensivo si la tabla aún no existe)
+  let egresos = {
+    totalGastos: 0,
+    cantidadGastos: 0,
+    utilidadNeta: ingresosTotales,
+    margenPct: ingresosTotales > 0 ? 100 : 0,
+    porCategoria: [],
+    porSubcategoria: [],
+  };
+
+  try {
+    const gastosWhere = start && end ? { fecha: { gte: start, lte: end } } : {};
+    const gastosRows = await prisma.gasto.findMany({
+      where: gastosWhere,
+      select: {
+        id: true,
+        monto: true,
+        categoriaId: true,
+        subcategoriaId: true,
+        categoria: { select: { id: true, nombre: true, color: true } },
+        subcategoria: { select: { id: true, nombre: true } },
+      },
+    });
+
+    const totalGastos = gastosRows.reduce(
+      (sum, g) => sum + Number(g.monto || 0),
+      0
+    );
+    const utilidadNeta = ingresosTotales - totalGastos;
+    const margenPct =
+      ingresosTotales > 0
+        ? Math.round((utilidadNeta / ingresosTotales) * 100)
+        : 0;
+
+    const gCatMap = new Map();
+    const gSubMap = new Map();
+    for (const g of gastosRows) {
+      const m = Number(g.monto || 0);
+      if (!gCatMap.has(g.categoriaId)) {
+        gCatMap.set(g.categoriaId, {
+          id: g.categoriaId,
+          nombre: g.categoria?.nombre || "Sin categoría",
+          color: g.categoria?.color || "#7C6F64",
+          monto: 0,
+          cantidad: 0,
+        });
+      }
+      const cEntry = gCatMap.get(g.categoriaId);
+      cEntry.monto += m;
+      cEntry.cantidad += 1;
+
+      if (g.subcategoriaId) {
+        if (!gSubMap.has(g.subcategoriaId)) {
+          gSubMap.set(g.subcategoriaId, {
+            id: g.subcategoriaId,
+            nombre: g.subcategoria?.nombre || "Sin nombre",
+            categoriaNombre: g.categoria?.nombre || "",
+            color: g.categoria?.color || "#C9932B",
+            monto: 0,
+            cantidad: 0,
+          });
+        }
+        const sEntry = gSubMap.get(g.subcategoriaId);
+        sEntry.monto += m;
+        sEntry.cantidad += 1;
+      }
+    }
+
+    egresos = {
+      totalGastos,
+      cantidadGastos: gastosRows.length,
+      utilidadNeta,
+      margenPct,
+      porCategoria: Array.from(gCatMap.values())
+        .map((item) => ({
+          ...item,
+          porcentaje:
+            totalGastos > 0 ? Math.round((item.monto / totalGastos) * 100) : 0,
+        }))
+        .sort((a, b) => b.monto - a.monto),
+      porSubcategoria: Array.from(gSubMap.values())
+        .map((item) => ({
+          ...item,
+          porcentaje:
+            totalGastos > 0 ? Math.round((item.monto / totalGastos) * 100) : 0,
+        }))
+        .sort((a, b) => b.monto - a.monto),
+    };
+  } catch {
+    // Si aún no se ejecutó `prisma db push` para las tablas de gastos, no bloquea el dashboard
+  }
+
+  // Estadísticas de adicionales vendidos (dinámicos desde BD con fallback)
+  let baseTiposAdicional = ADICIONALES_OPTIONS.map((opt) => ({
+    clave: opt.value,
+    nombre: ADICIONAL_LABEL[opt.value] || opt.label,
+  }));
+  try {
+    const dbTipos = await prisma.tipoAdicional.findMany({
+      orderBy: [{ orden: "asc" }, { nombre: "asc" }],
+      select: { clave: true, nombre: true },
+    });
+    if (dbTipos.length > 0) {
+      baseTiposAdicional = dbTipos;
+    }
+  } catch {
+    // Si aún no se ejecutó `prisma db push`, usa la lista por defecto
+  }
+
+  const adicMap = new Map(
+    baseTiposAdicional.map((opt) => [
+      opt.clave,
+      {
+        tipo: opt.clave,
+        nombre: opt.nombre,
+        cantidad: 0,
+        monto: 0,
+      },
+    ])
+  );
+  let totalAdicionalesCantidad = 0;
+  let totalAdicionalesMonto = 0;
+  for (const a of actas) {
+    if (!Array.isArray(a.adicionales)) continue;
+    for (const item of a.adicionales) {
+      if (!item?.tipo) continue;
+      if (!adicMap.has(item.tipo)) {
+        adicMap.set(item.tipo, {
+          tipo: item.tipo,
+          nombre: ADICIONAL_LABEL[item.tipo] || item.tipo,
+          cantidad: 0,
+          monto: 0,
+        });
+      }
+      const entry = adicMap.get(item.tipo);
+      const val = Number(item.valor || 0);
+      entry.cantidad += 1;
+      entry.monto += Number.isFinite(val) ? val : 0;
+      totalAdicionalesCantidad += 1;
+      totalAdicionalesMonto += Number.isFinite(val) ? val : 0;
+    }
+  }
+  const adicionalesVendidos = {
+    totalCantidad: totalAdicionalesCantidad,
+    totalMonto: totalAdicionalesMonto,
+    porTipo: Array.from(adicMap.values()).map((item) => ({
+      ...item,
+      porcentaje:
+        totalAdicionalesCantidad > 0
+          ? Math.round((item.cantidad / totalAdicionalesCantidad) * 100)
+          : 0,
+    })),
+  };
+
   return {
     periodo,
     usuarioId,
@@ -595,5 +752,7 @@ export async function getDashboardStats({
     topVeterinarias,
     usuarios,
     ultimasActas,
+    egresos,
+    adicionalesVendidos,
   };
 }

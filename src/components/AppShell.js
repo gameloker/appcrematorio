@@ -7,6 +7,7 @@ import {
   FileText,
   Plus,
   Stethoscope,
+  Wallet,
   Users,
   UserCircle,
   LogOut,
@@ -48,6 +49,13 @@ export default function AppShell({ user, children }) {
       shortLabel: "Vets",
       icon: Stethoscope,
       active: pathname.startsWith("/veterinarias"),
+    },
+    {
+      href: "/gastos",
+      label: "Gastos",
+      shortLabel: "Gastos",
+      icon: Wallet,
+      active: pathname.startsWith("/gastos"),
     },
     ...(isAdmin
       ? [

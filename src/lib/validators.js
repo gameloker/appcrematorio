@@ -144,6 +144,26 @@ export const actaSchema = z
       .refine((val) => Number.isFinite(val) && val >= 0 && val <= 50000000, {
         message: "Ingresa un valor de servicio válido",
       }),
+    adicionales: z
+      .array(
+        z.object({
+          tipo: z.string().trim().min(1, "Tipo de adicional inválido").max(60),
+          valor: z
+            .union([z.number(), z.string()])
+            .transform((val) => {
+              const cleaned = String(val ?? "").replace(/[^\d]/g, "");
+              return cleaned ? Number(cleaned) : 0;
+            })
+            .refine(
+              (val) => Number.isFinite(val) && val >= 0 && val <= 50000000,
+              {
+                message: "Ingresa un valor válido para el adicional",
+              }
+            ),
+        })
+      )
+      .optional()
+      .default([]),
     observaciones: z.string().trim().max(2000).optional().or(z.literal("")),
     firmaCliente: z.string().max(600000).nullable().optional(),
     firmaReceptor: z.string().max(600000).nullable().optional(),
@@ -178,3 +198,68 @@ export function formatZodError(error) {
   }
   return fields;
 }
+
+export const categoriaGastoSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(2, "El nombre de la categoría es obligatorio")
+    .max(80),
+  color: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Color hexadecimal inválido")
+    .default("#C9932B")
+    .optional(),
+  activa: z.boolean().optional(),
+});
+
+export const subcategoriaGastoSchema = z.object({
+  categoriaId: z.string().trim().min(1, "Selecciona una categoría"),
+  nombre: z
+    .string()
+    .trim()
+    .min(2, "El nombre de la subcategoría es obligatorio")
+    .max(80),
+  activa: z.boolean().optional(),
+});
+
+export const tipoAdicionalSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(2, "El nombre del adicional es obligatorio")
+    .max(60),
+  activo: z.boolean().optional(),
+});
+
+export const gastoSchema = z.object({
+  fecha: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Selecciona una fecha válida"),
+  categoriaId: z.string().trim().min(1, "Selecciona una categoría"),
+  subcategoriaId: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  monto: z
+    .union([z.number(), z.string()])
+    .transform((val) => {
+      const cleaned = String(val ?? "").replace(/[^\d]/g, "");
+      return cleaned ? Number(cleaned) : NaN;
+    })
+    .refine((val) => Number.isFinite(val) && val > 0 && val <= 100000000, {
+      message: "Ingresa un monto válido mayor a 0",
+    }),
+  descripcion: z.string().trim().max(200).optional().or(z.literal("")),
+  proveedor: z.string().trim().max(120).optional().or(z.literal("")),
+  medioPago: z
+    .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "OTRO"])
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  comprobante: z.string().trim().max(80).optional().or(z.literal("")),
+  notas: z.string().trim().max(1000).optional().or(z.literal("")),
+});

@@ -116,8 +116,83 @@ model Usuario {
   actasCreadas  Acta[]      @relation("ActasCreadas")
   actasEditadas Acta[]      @relation("ActasEditadas")
   auditorias    Auditoria[]
+  gastosCreados Gasto[]
 
   @@map("usuarios")
+}
+
+model CategoriaGasto {
+  id            String              @id @default(cuid())
+  nombre        String              @unique
+  color         String              @default("#C9932B")
+  activa        Boolean             @default(true)
+  orden         Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  subcategorias SubcategoriaGasto[]
+  gastos        Gasto[]
+
+  @@index([activa, orden])
+  @@map("categorias_gasto")
+}
+
+model SubcategoriaGasto {
+  id          String         @id @default(cuid())
+  nombre      String
+  categoriaId String
+  categoria   CategoriaGasto @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  activa      Boolean        @default(true)
+  orden       Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  gastos      Gasto[]
+
+  @@unique([categoriaId, nombre])
+  @@index([categoriaId, activa])
+  @@map("subcategorias_gasto")
+}
+
+model Gasto {
+  id             String             @id @default(cuid())
+  fecha          DateTime           @db.Date
+  categoriaId    String
+  categoria      CategoriaGasto     @relation(fields: [categoriaId], references: [id])
+  subcategoriaId String?
+  subcategoria   SubcategoriaGasto? @relation(fields: [subcategoriaId], references: [id], onDelete: SetNull)
+  monto          Int
+  descripcion    String?
+  proveedor      String?
+  medioPago      MedioPago?
+  comprobante    String?
+  notas          String?            @db.Text
+
+  creadoPorId    String
+  creadoPor      Usuario            @relation(fields: [creadoPorId], references: [id])
+
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([fecha])
+  @@index([categoriaId])
+  @@index([subcategoriaId])
+  @@index([creadoPorId])
+  @@index([categoriaId, fecha])
+  @@map("gastos")
+}
+
+model TipoAdicional {
+  id        String   @id @default(cuid())
+  clave     String   @unique
+  nombre    String   @unique
+  activo    Boolean  @default(true)
+  orden     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([activo, orden])
+  @@map("tipos_adicional")
 }
 
 model Acta {
@@ -158,6 +233,7 @@ model Acta {
   valorServicio      Int
 
   // Observaciones y firmas digitales (PNG data URL)
+  adicionales    Json?
   observaciones  String? @db.Text
   firmaCliente   String? @db.Text
   firmaReceptor  String? @db.Text

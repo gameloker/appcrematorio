@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,6 +13,10 @@ import {
   User,
   FileSignature,
   CalendarClock,
+  Settings2,
+  X,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import SignaturePad from "@/components/SignaturePad";
 import {
@@ -23,6 +27,7 @@ import {
   ESTADOS_OPERATIVOS,
   ESTADOS_PAGO,
   MEDIOS_PAGO,
+  ADICIONALES_OPTIONS,
   getPrecioPorPeso,
 } from "@/lib/constants";
 import {
@@ -71,6 +76,13 @@ export default function ActaForm({
       initialActa?.valorServicio !== undefined
         ? String(initialActa.valorServicio)
         : "",
+    adicionales: Array.isArray(initialActa?.adicionales)
+      ? initialActa.adicionales.map((a) => ({
+          tipo: a.tipo,
+          valor:
+            a.valor !== undefined && a.valor !== null ? String(a.valor) : "",
+        }))
+      : [],
     observaciones: initialActa?.observaciones || "",
     tipoServicio: initialActa?.tipoServicio || "INDIVIDUAL",
     estadoOperativo: initialActa?.estadoOperativo || "RECIBIDA",
@@ -85,6 +97,79 @@ export default function ActaForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
+
+  const isAdmin = user?.rol === "ADMIN";
+  const [tiposAdicional, setTiposAdicional] = useState(
+    ADICIONALES_OPTIONS.map((opt) => ({
+      id: opt.value,
+      clave: opt.value,
+      nombre: opt.label,
+      activo: true,
+    }))
+  );
+  const [showAdicModal, setShowAdicModal] = useState(false);
+  const [newAdicName, setNewAdicName] = useState("");
+  const [adicSaving, setAdicSaving] = useState(false);
+  const [adicError, setAdicError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/adicionales", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (active && Array.isArray(json?.tipos) && json.tipos.length > 0) {
+          setTiposAdicional(json.tipos);
+        }
+      })
+      .catch(() => {
+        // Mantiene lista por defecto si la tabla aún no existe
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleCreateAdicional() {
+    const nombre = newAdicName.trim();
+    if (!nombre) return;
+    setAdicError("");
+    setAdicSaving(true);
+    try {
+      const res = await fetch("/api/adicionales", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAdicError(json.error || "No se pudo crear el adicional.");
+        return;
+      }
+      setNewAdicName("");
+      setTiposAdicional((prev) => [...prev, json.tipo]);
+    } catch {
+      setAdicError("Error de conexión al crear el adicional.");
+    } finally {
+      setAdicSaving(false);
+    }
+  }
+
+  async function handleToggleAdicional(tipo) {
+    setAdicError("");
+    const res = await fetch(`/api/adicionales/${tipo.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ activo: !tipo.activo }),
+    });
+    const json = await res.json();
+    if (res.ok && json.tipo) {
+      setTiposAdicional((prev) =>
+        prev.map((t) => (t.id === json.tipo.id ? json.tipo : t))
+      );
+    } else {
+      setAdicError(json.error || "No se pudo actualizar el adicional.");
+    }
+  }
 
   function updateField(name, value) {
     setForm((prev) => ({ ...prev, [name]: value }));
@@ -341,26 +426,42 @@ export default function ActaForm({
 
             {form.retiroEnVeterinaria && (
               <Field
-                label="Nombre de la veterinaria / lugar"
+                label="Veterinaria"
                 error={fieldErrors.veterinariaNombre}
+                hint={
+                  veterinariasSugeridas.length === 0 ? (
+                    <span>
+                      No hay veterinarias creadas.{" "}
+                      <Link
+                        href="/veterinarias"
+                        className="font-semibold text-gold-dark hover:underline"
+                      >
+                        Crear en Veterinarias
+                      </Link>
+                    </span>
+                  ) : undefined
+                }
               >
-                <input
-                  type="text"
-                  list="veterinarias-list"
+                <select
                   value={form.veterinariaNombre}
                   onChange={(e) =>
                     updateField("veterinariaNombre", e.target.value)
                   }
-                  placeholder="Ej: REGIONAL, Clínica Huellas..."
                   className={inputCls(fieldErrors.veterinariaNombre)}
-                />
-                {veterinariasSugeridas.length > 0 && (
-                  <datalist id="veterinarias-list">
-                    {veterinariasSugeridas.map((vet) => (
-                      <option key={vet} value={vet} />
-                    ))}
-                  </datalist>
-                )}
+                >
+                  <option value="">Selecciona una veterinaria...</option>
+                  {form.veterinariaNombre &&
+                    !veterinariasSugeridas.includes(form.veterinariaNombre) && (
+                      <option value={form.veterinariaNombre}>
+                        {form.veterinariaNombre}
+                      </option>
+                    )}
+                  {veterinariasSugeridas.map((vet) => (
+                    <option key={vet} value={vet}>
+                      {vet}
+                    </option>
+                  ))}
+                </select>
               </Field>
             )}
           </div>
@@ -635,6 +736,216 @@ export default function ActaForm({
               className={inputCls(fieldErrors.canalLlegada)}
             />
           </Field>
+
+          <div className="space-y-2.5 rounded-xl border border-border-warm bg-background/60 p-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium text-ink">
+                  Adicionales (opcional)
+                </p>
+                <p className="text-xs text-muted">
+                  Selecciona los adicionales incluidos y su valor.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdicError("");
+                      setShowAdicModal(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-gold-dark bg-surface border border-border-warm hover:bg-surface-muted px-2.5 py-1 rounded-lg transition cursor-pointer"
+                  >
+                    <Settings2 className="w-3.5 h-3.5" />
+                    Gestionar
+                  </button>
+                )}
+                {form.adicionales.length > 0 && (
+                  <span className="text-xs font-bold text-gold-dark bg-gold-soft border border-[#e3cd96] px-2.5 py-1 rounded-lg tabular-nums">
+                    Total:{" "}
+                    {formatCLP(
+                      form.adicionales.reduce(
+                        (sum, item) =>
+                          sum +
+                          Number(
+                            String(item.valor || "").replace(/[^\d]/g, "") || 0
+                          ),
+                        0
+                      )
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {tiposAdicional
+                .filter(
+                  (opt) =>
+                    opt.activo ||
+                    form.adicionales.some((a) => a.tipo === opt.clave)
+                )
+                .map((opt) => {
+                  const selected = form.adicionales.find(
+                    (a) => a.tipo === opt.clave
+                  );
+                  return (
+                    <div
+                      key={opt.clave}
+                      className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 transition ${
+                        selected
+                          ? "bg-surface border-gold"
+                          : "bg-surface/60 border-border-warm"
+                      }`}
+                    >
+                      <input
+                        id={`adicional-${opt.clave}`}
+                        type="checkbox"
+                        checked={Boolean(selected)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setForm((prev) => ({
+                            ...prev,
+                            adicionales: checked
+                              ? [
+                                  ...prev.adicionales,
+                                  { tipo: opt.clave, valor: "" },
+                                ]
+                              : prev.adicionales.filter(
+                                  (a) => a.tipo !== opt.clave
+                                ),
+                          }));
+                        }}
+                        className="w-4 h-4 accent-[#c9932b] cursor-pointer shrink-0"
+                      />
+                      <label
+                        htmlFor={`adicional-${opt.clave}`}
+                        className="text-sm font-medium text-ink cursor-pointer flex-1"
+                      >
+                        {opt.nombre}
+                      </label>
+                      {selected && (
+                        <div className="relative w-32 shrink-0">
+                          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">
+                            $
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            inputMode="numeric"
+                            placeholder="Valor"
+                            value={selected.valor}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setForm((prev) => ({
+                                ...prev,
+                                adicionales: prev.adicionales.map((a) =>
+                                  a.tipo === opt.clave
+                                    ? { ...a, valor: val }
+                                    : a
+                                ),
+                              }));
+                            }}
+                            className="w-full rounded-lg border border-border-warm bg-background pl-6 pr-2 py-1.5 text-sm font-medium text-ink tabular-nums outline-none focus:border-gold"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+
+          {showAdicModal && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            >
+              <div className="bg-surface w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-border-warm shadow-xl max-h-[85vh] flex flex-col">
+                <div className="px-5 py-4 border-b border-border-warm flex items-center justify-between">
+                  <div>
+                    <h3 className="font-serif text-lg font-semibold text-ink">
+                      Gestionar adicionales
+                    </h3>
+                    <p className="text-xs text-muted">
+                      Agrega o desactiva opciones para las actas.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdicModal(false)}
+                    className="p-1.5 rounded-lg text-muted hover:bg-surface-muted cursor-pointer"
+                    aria-label="Cerrar"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4 overflow-y-auto">
+                  {adicError && (
+                    <p className="text-xs text-[#9e4f4f] bg-[#fbf1f1] border border-[#e3b5b5] rounded-xl px-3 py-2">
+                      {adicError}
+                    </p>
+                  )}
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Ej: Huella en arcilla, Foto marco..."
+                      value={newAdicName}
+                      onChange={(e) => setNewAdicName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleCreateAdicional();
+                        }
+                      }}
+                      className="flex-1 rounded-xl border border-border-warm bg-background px-3 py-2 text-sm outline-none focus:border-gold"
+                    />
+                    <button
+                      type="button"
+                      disabled={adicSaving}
+                      onClick={handleCreateAdicional}
+                      className="px-4 py-2 rounded-xl bg-ink text-white text-xs font-semibold hover:bg-[#3c332b] disabled:opacity-60 cursor-pointer shrink-0"
+                    >
+                      {adicSaving ? "..." : "Agregar"}
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {tiposAdicional.map((tipo) => (
+                      <div
+                        key={tipo.id}
+                        className={`flex items-center justify-between gap-2 rounded-xl border border-border-warm px-3 py-2 ${
+                          tipo.activo
+                            ? "bg-surface"
+                            : "bg-surface-muted/60 opacity-70"
+                        }`}
+                      >
+                        <span className="text-sm font-medium text-ink truncate">
+                          {tipo.nombre}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAdicional(tipo)}
+                          className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
+                          title={tipo.activo ? "Desactivar" : "Activar"}
+                        >
+                          {tipo.activo ? (
+                            <Eye className="w-4 h-4" />
+                          ) : (
+                            <EyeOff className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <Field
             label="Observaciones adicionales"

@@ -116,6 +116,7 @@ export async function POST(request) {
     edadTexto: data.edadTexto || null,
     pesoKg: data.pesoKg !== null ? data.pesoKg : null,
     valorServicio: Math.round(data.valorServicio),
+    adicionales: data.adicionales || [],
     observaciones: data.observaciones || null,
     firmaCliente: data.firmaCliente || null,
     firmaReceptor: data.firmaReceptor || null,

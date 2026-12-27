@@ -27,6 +27,7 @@ import {
   ChevronRight,
   Scale,
   Loader2,
+  Wallet,
 } from "lucide-react";
 import {
   formatCLP,
@@ -128,6 +129,19 @@ export default function StatsDashboard({ initialStats, user }) {
     topVeterinarias = [],
     usuarios = [],
     ultimasActas = [],
+    egresos = {
+      totalGastos: 0,
+      cantidadGastos: 0,
+      utilidadNeta: kpis?.ingresosTotales || 0,
+      margenPct: 0,
+      porCategoria: [],
+      porSubcategoria: [],
+    },
+    adicionalesVendidos = {
+      totalCantidad: 0,
+      totalMonto: 0,
+      porTipo: [],
+    },
   } = stats || { kpis: {} };
 
   const exportUrl =
@@ -876,6 +890,232 @@ export default function StatsDashboard({ initialStats, user }) {
           </div>
         </div>
       </div>
+
+      {/* Adicionales vendidos */}
+      <section className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-base text-ink">
+              Adicionales vendidos
+            </h2>
+            <p className="text-xs text-muted">
+              Ánforas, relicarios, altares, lámparas y cuadros registrados en
+              las actas del período
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-surface-muted text-ink tabular-nums">
+              {adicionalesVendidos.totalCantidad} vendido
+              {adicionalesVendidos.totalCantidad === 1 ? "" : "s"}
+            </span>
+            <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-gold-soft border border-[#e3cd96] text-gold-dark tabular-nums">
+              {formatCLP(adicionalesVendidos.totalMonto)}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {adicionalesVendidos.porTipo.map((item) => (
+            <div
+              key={item.tipo}
+              className="rounded-xl border border-border-warm bg-background p-3 space-y-1"
+            >
+              <p className="text-xs font-medium text-muted truncate">
+                {item.nombre}
+              </p>
+              <p className="text-lg font-bold text-ink tabular-nums leading-none">
+                {item.cantidad}
+              </p>
+              <p className="text-[11px] font-semibold text-gold-dark tabular-nums">
+                {formatCLP(item.monto)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Gastos / Egresos y balance */}
+      <section className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-gold-soft border border-[#e8d29c] flex items-center justify-center shrink-0">
+              <Wallet className="w-4 h-4 text-gold-dark" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-base text-ink leading-tight">
+                Gastos / Egresos
+              </h2>
+              <p className="text-xs text-muted">
+                Balance de ingresos vs. gastos del período seleccionado
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href="/gastos"
+            className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-gold-dark hover:underline shrink-0"
+          >
+            Ver y gestionar gastos
+            <ChevronRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="rounded-xl bg-[#edf4f0] border border-[#c8dfd1] p-3.5">
+            <p className="text-xs font-medium text-[#3d6b52]">Ingresos</p>
+            <p className="text-xl font-bold text-[#2b4d3b] tabular-nums mt-0.5">
+              {formatCLP(kpis?.ingresosTotales || 0)}
+            </p>
+            <p className="text-[11px] text-[#3d6b52]/80 mt-0.5">
+              {kpis?.totalActas || 0} actas activas
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-[#fbf1f1] border border-[#e3b5b5] p-3.5">
+            <p className="text-xs font-medium text-[#9e4f4f]">Egresos</p>
+            <p className="text-xl font-bold text-[#7c3838] tabular-nums mt-0.5">
+              {formatCLP(egresos.totalGastos)}
+            </p>
+            <p className="text-[11px] text-[#9e4f4f]/80 mt-0.5">
+              {egresos.cantidadGastos} registro
+              {egresos.cantidadGastos === 1 ? "" : "s"}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-gold-soft border border-[#e8d29c] p-3.5">
+            <p className="text-xs font-medium text-gold-dark">Resultado neto</p>
+            <p
+              className={`text-xl font-bold tabular-nums mt-0.5 ${
+                egresos.utilidadNeta < 0 ? "text-[#9e4f4f]" : "text-ink"
+              }`}
+            >
+              {formatCLP(egresos.utilidadNeta)}
+            </p>
+            <p className="text-[11px] text-muted mt-0.5">
+              {kpis?.ingresosTotales > 0
+                ? `Margen ${egresos.margenPct}%`
+                : "Sin ingresos en el período"}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-semibold text-ink">
+              Por categoría de gasto
+            </h3>
+            {egresos.porCategoria.length > 0 ? (
+              <>
+                {mounted && (
+                  <div className="h-[170px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={egresos.porCategoria}
+                        layout="vertical"
+                        margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                      >
+                        <XAxis
+                          type="number"
+                          tickFormatter={(v) => `$${Math.round(v / 1000)}k`}
+                          tick={{ fontSize: 11, fill: "#6f6459" }}
+                        />
+                        <YAxis
+                          type="category"
+                          dataKey="nombre"
+                          width={88}
+                          tick={{ fontSize: 11, fill: "#2b241e" }}
+                        />
+                        <Tooltip
+                          formatter={(val) => [formatCLP(val), "Egreso"]}
+                          contentStyle={{
+                            backgroundColor: "#FFFFFF",
+                            border: "1px solid #E6DFD1",
+                            borderRadius: "12px",
+                            fontSize: "12px",
+                          }}
+                        />
+                        <Bar dataKey="monto" radius={[0, 6, 6, 0]}>
+                          {egresos.porCategoria.map((entry) => (
+                            <Cell key={entry.id} fill={entry.color} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  {egresos.porCategoria.map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between text-xs gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: c.color }}
+                        />
+                        <span className="font-medium text-ink truncate">
+                          {c.nombre}
+                        </span>
+                      </div>
+                      <span className="tabular-nums font-semibold text-ink shrink-0">
+                        {formatCLP(c.monto)}{" "}
+                        <span className="text-muted font-normal">
+                          ({c.porcentaje}%)
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-muted py-6 text-center bg-background rounded-xl border border-border-warm">
+                Sin gastos registrados en este período.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-semibold text-ink">
+              Desglose por subcategoría
+            </h3>
+            {egresos.porSubcategoria.length > 0 ? (
+              <div className="space-y-2.5">
+                {egresos.porSubcategoria.map((sub) => (
+                  <div key={sub.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="truncate">
+                        <strong className="text-ink">{sub.nombre}</strong>
+                        <span className="text-muted">
+                          {" "}
+                          · {sub.categoriaNombre} ({sub.cantidad})
+                        </span>
+                      </span>
+                      <span className="tabular-nums font-semibold text-ink shrink-0">
+                        {formatCLP(sub.monto)}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-surface-muted overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.max(4, sub.porcentaje)}%`,
+                          backgroundColor: sub.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted py-6 text-center bg-background rounded-xl border border-border-warm">
+                Agrega subcategorías (ej: Petróleo, Gasolina) al registrar
+                gastos para verlas aquí.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
 
       {/* Últimas actas */}
       <div className="bg-surface border border-border-warm rounded-2xl overflow-hidden">
