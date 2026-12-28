@@ -735,24 +735,24 @@ export default function GastosClient({ initialData, user }) {
           aria-modal="true"
           className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <div className="bg-surface w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border border-border-warm shadow-xl max-h-[90vh] flex flex-col">
-            <div className="px-5 py-4 border-b border-border-warm flex items-center justify-between">
+          <div className="bg-surface w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl border border-border-warm shadow-xl max-h-[92dvh] flex flex-col">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-border-warm flex items-center justify-between shrink-0">
               <h2 className="font-serif text-lg font-semibold text-ink">
                 Registrar gasto
               </h2>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
-                className="p-1.5 rounded-lg text-muted hover:bg-surface-muted cursor-pointer"
+                className="p-2 rounded-lg text-muted hover:bg-surface-muted cursor-pointer"
                 aria-label="Cerrar"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
             <form
               onSubmit={handleSaveGasto}
-              className="p-5 space-y-3.5 overflow-y-auto"
+              className="px-4 sm:px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-3.5 overflow-y-auto"
             >
               {formError && (
                 <p className="text-xs text-[#9e4f4f] bg-[#fbf1f1] border border-[#e3b5b5] rounded-xl px-3 py-2">
@@ -761,7 +761,7 @@ export default function GastosClient({ initialData, user }) {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1 text-xs font-semibold text-ink">
+                <label className="block space-y-1 text-xs font-semibold text-ink">
                   Fecha
                   <input
                     type="date"
@@ -770,14 +770,15 @@ export default function GastosClient({ initialData, user }) {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, fecha: e.target.value }))
                     }
-                    className="w-full rounded-xl border border-border-warm bg-background px-3 py-2 text-sm font-normal outline-none focus:border-gold"
+                    className="w-full rounded-xl border border-border-warm bg-background px-3 py-2.5 text-base sm:text-sm font-normal outline-none focus:border-gold"
                   />
                 </label>
 
-                <label className="space-y-1 text-xs font-semibold text-ink">
+                <label className="block space-y-1 text-xs font-semibold text-ink">
                   Monto (CLP)
                   <input
                     type="number"
+                    inputMode="numeric"
                     required
                     min={1}
                     placeholder="Ej: 45000"
@@ -785,13 +786,13 @@ export default function GastosClient({ initialData, user }) {
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, monto: e.target.value }))
                     }
-                    className="w-full rounded-xl border border-border-warm bg-background px-3 py-2 text-sm font-normal outline-none focus:border-gold tabular-nums"
+                    className="w-full rounded-xl border border-border-warm bg-background px-3 py-2.5 text-base sm:text-sm font-normal outline-none focus:border-gold tabular-nums"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1 text-xs font-semibold text-ink">
+                <label className="block space-y-1 text-xs font-semibold text-ink">
                   Categoría
                   <select
                     required
@@ -803,7 +804,7 @@ export default function GastosClient({ initialData, user }) {
                         subcategoriaId: "",
                       }))
                     }
-                    className="w-full rounded-xl border border-border-warm bg-background px-3 py-2 text-sm font-normal outline-none focus:border-gold"
+                    className="w-full rounded-xl border border-border-warm bg-background px-3 py-2.5 text-base sm:text-sm font-normal outline-none focus:border-gold"
                   >
                     <option value="">Selecciona...</option>
                     {activeCategorias.map((cat) => (
