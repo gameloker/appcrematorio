@@ -260,10 +260,10 @@ export default function AppShell({ user, children }) {
             />
           ) : (
             <MobileNavItem
-              href="/actas/nueva"
-              label="Crear"
-              icon={Plus}
-              active={pathname === "/actas/nueva"}
+              href="/gastos"
+              label="Gastos"
+              icon={Wallet}
+              active={pathname.startsWith("/gastos")}
             />
           )}
           <MobileNavItem
