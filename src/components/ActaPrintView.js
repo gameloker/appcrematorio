@@ -820,15 +820,16 @@ export default function ActaPrintView({ initialActa, canEdit }) {
                 )}
                 Enviar
               </button>
-              <a
-                href={pdfDownloadUrl}
-                download={pdfFilename}
-                aria-label="Descargar PDF"
-                title="Descargar PDF"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink hover:bg-[#f6ead0] transition"
+              <button
+                type="button"
+                disabled={sharingPdf}
+                onClick={handleSendPdf}
+                aria-label="Descargar o guardar PDF"
+                title="Descargar o guardar PDF"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gold-soft border border-[#e3cd96] text-ink hover:bg-[#f6ead0] transition cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-4 h-4 text-gold-dark" />
-              </a>
+              </button>
             </div>
           </div>
 
@@ -841,9 +842,9 @@ export default function ActaPrintView({ initialActa, canEdit }) {
             </p>
           )}
 
-          <div className="flex-1 min-h-0 bg-[#e9e4da] relative">
+          <div className="flex-1 min-h-0 bg-[#e9e4da] relative overflow-hidden">
             <iframe
-              src={pdfUrl}
+              src={`${pdfUrl}#view=FitH&toolbar=0`}
               title={`PDF Acta PetMemories N°${folioStr}`}
               className="w-full h-full border-0 bg-white block"
             />
@@ -851,13 +852,13 @@ export default function ActaPrintView({ initialActa, canEdit }) {
 
           <div className="bg-surface border-t border-border-warm px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2 shrink-0 text-[11px] text-muted">
             <span>Si no ves la vista previa aquí:</span>
-            <a
-              href={pdfDownloadUrl}
-              download={pdfFilename}
-              className="font-semibold text-gold-dark hover:underline whitespace-nowrap"
+            <button
+              type="button"
+              onClick={handleSendPdf}
+              className="font-semibold text-gold-dark hover:underline whitespace-nowrap cursor-pointer"
             >
-              Descargar PDF
-            </a>
+              Guardar / Compartir PDF
+            </button>
           </div>
         </div>
       )}
