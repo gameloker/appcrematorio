@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ResponsiveContainer,
@@ -115,6 +115,40 @@ export default function StatsDashboard({ initialStats, user }) {
     setUsuarioId(val);
     loadStats(periodo, val);
   }
+
+  // Al volver a Estadísticas en móvil/PWA, siempre traer datos frescos desde la BD
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      periodo: initialStats?.periodo || "mes",
+      usuarioId: initialStats?.usuarioId || "todos",
+    });
+    if (
+      initialStats?.periodo === "personalizado" &&
+      initialStats?.desde &&
+      initialStats?.hasta
+    ) {
+      params.set("desde", initialStats.desde);
+      params.set("hasta", initialStats.hasta);
+    }
+
+    fetch(`/api/stats?${params.toString()}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json && !controller.signal.aborted) {
+          setStats(json);
+        }
+      })
+      .catch(() => {
+        // Ignorar abortos o fallos transitorios
+      });
+
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Actualiza estadísticas en tiempo real tras cualquier CRUD o al volver a la pestaña
   useRealtimeSync(

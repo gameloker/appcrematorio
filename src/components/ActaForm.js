@@ -302,6 +302,7 @@ export default function ActaForm({
         return;
       }
 
+      emitDataChange("actas");
       router.push(`/actas/${json.acta.id}`);
       router.refresh();
     } catch {
