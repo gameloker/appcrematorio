@@ -157,18 +157,7 @@ export function buildWhatsAppLink(acta) {
   const digits = String(acta.clienteTelefono || "").replace(/\D/g, "");
   if (!digits) return null;
   const phone = digits.startsWith("56") ? digits : `56${digits}`;
-  const msg = [
-    `Hola ${acta.clienteNombre},`,
-    `Desde *PetMemories* le enviamos el resumen de su Acta de Recepción:`,
-    `• Folio: N°${formatFolio(acta.folio)}`,
-    `• Fecha: ${formatDateCL(acta.fecha)} ${acta.hora}`,
-    `• Mascota: ${acta.mascotaNombre}`,
-    `• Valor Servicio: ${formatCLP(acta.valorServicio)}`,
-    ``,
-    `El peso registrado es referencial hasta su confirmación en la balanza electrónica de PetMemories.`,
-    `Acompañándolos con cariño, equipo PetMemories.`,
-  ].join("\n");
-  return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  return `https://wa.me/${phone}`;
 }
 
 export function escapeCsvCell(value) {

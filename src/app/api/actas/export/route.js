@@ -1,9 +1,14 @@
 import { getPrisma } from "@/lib/prisma";
 import { requireApiSession } from "@/lib/auth";
 import { buildActasWhere } from "@/lib/actas";
-import { ESPECIE_LABEL, GENERO_LABEL } from "@/lib/constants";
+import {
+  ADICIONAL_LABEL,
+  ESPECIE_LABEL,
+  GENERO_LABEL,
+} from "@/lib/constants";
 import {
   escapeCsvCell,
+  formatCLP,
   formatDateCL,
   formatFolio,
 } from "@/lib/formatters";
@@ -54,15 +59,41 @@ export async function GET(request) {
       "Fecha Fallecimiento",
       "Edad",
       "Peso (kg)",
-      "Valor Servicio (CLP)",
+      "Valor Cremación (CLP)",
+      "Adicionales Detalle",
+      "Total Adicionales (CLP)",
+      "Total General (CLP)",
       "Observaciones",
       "Receptor",
       "Usuario Creador",
     ];
 
     const lines = [headers.map(escapeCsvCell).join(";")];
+    let sumCremaciones = 0;
+    let sumAdicionales = 0;
+    let sumTotal = 0;
 
     for (const a of actas) {
+      const adicList = Array.isArray(a.adicionales) ? a.adicionales : [];
+      const totalAdic = adicList.reduce(
+        (s, item) => s + (Number(item?.valor) || 0),
+        0
+      );
+      const detalleAdic = adicList
+        .map((item) => {
+          const nombre = ADICIONAL_LABEL[item?.tipo] || item?.tipo || "Adicional";
+          return `${nombre} (${formatCLP(item?.valor || 0)})`;
+        })
+        .join(", ");
+      const valorCremacion = Number(a.valorServicio || 0);
+      const totalGeneral = valorCremacion + totalAdic;
+
+      if (a.estado === "ACTIVA") {
+        sumCremaciones += valorCremacion;
+        sumAdicionales += totalAdic;
+        sumTotal += totalGeneral;
+      }
+
       lines.push(
         [
           `N°${formatFolio(a.folio)}`,
@@ -84,7 +115,10 @@ export async function GET(request) {
           formatDateCL(a.fechaFallecimiento),
           a.edadTexto || "",
           a.pesoKg !== null ? Number(a.pesoKg) : "",
-          a.valorServicio,
+          valorCremacion,
+          detalleAdic,
+          totalAdic,
+          totalGeneral,
           a.observaciones || "",
           a.receptorNombre,
           a.creadoPor?.nombre || "",
@@ -93,6 +127,39 @@ export async function GET(request) {
           .join(";")
       );
     }
+
+    lines.push(
+      [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "TOTALES ACTIVAS",
+        sumCremaciones,
+        "",
+        sumAdicionales,
+        sumTotal,
+        "",
+        "",
+        "",
+      ]
+        .map(escapeCsvCell)
+        .join(";")
+    );
 
     const csv = "\uFEFF" + lines.join("\r\n");
 

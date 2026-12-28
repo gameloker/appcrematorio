@@ -229,10 +229,21 @@ export async function getDashboardStats({
     ]);
 
   const totalActas = actas.length;
-  const ingresosTotales = actas.reduce(
+  const ingresosCremaciones = actas.reduce(
     (sum, a) => sum + Number(a.valorServicio || 0),
     0
   );
+  const ingresosAdicionales = actas.reduce((sum, a) => {
+    if (!Array.isArray(a.adicionales)) return sum;
+    return (
+      sum +
+      a.adicionales.reduce((s, item) => {
+        const val = Number(item?.valor || 0);
+        return s + (Number.isFinite(val) ? val : 0);
+      }, 0)
+    );
+  }, 0);
+  const ingresosTotales = ingresosCremaciones + ingresosAdicionales;
   const ticketPromedio =
     totalActas > 0 ? Math.round(ingresosTotales / totalActas) : 0;
 
@@ -723,6 +734,8 @@ export async function getDashboardStats({
       totalActas,
       totalAnuladas,
       tasaAnulacion,
+      ingresosCremaciones,
+      ingresosAdicionales,
       ingresosTotales,
       ticketPromedio,
       totalRetirosVet,

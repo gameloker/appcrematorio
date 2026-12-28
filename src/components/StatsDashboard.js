@@ -35,6 +35,7 @@ import {
   formatFolio,
   formatNumber,
 } from "@/lib/formatters";
+import { useRealtimeSync } from "@/lib/realtime";
 import {
   ESPECIE_LABEL,
   GENERO_LABEL,
@@ -80,7 +81,9 @@ export default function StatsDashboard({ initialStats, user }) {
         params.set("desde", nextDesde);
         params.set("hasta", nextHasta);
       }
-      const res = await fetch(`/api/stats?${params.toString()}`);
+      const res = await fetch(`/api/stats?${params.toString()}`, {
+        cache: "no-store",
+      });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Error al cargar estadísticas");
       setStats(json);
@@ -112,6 +115,14 @@ export default function StatsDashboard({ initialStats, user }) {
     setUsuarioId(val);
     loadStats(periodo, val);
   }
+
+  // Actualiza estadísticas en tiempo real tras cualquier CRUD o al volver a la pestaña
+  useRealtimeSync(
+    () => {
+      loadStats(periodo, usuarioId, desde, hasta);
+    },
+    ["all", "actas", "gastos", "adicionales", "veterinarias"]
+  );
 
   const {
     kpis,
@@ -931,6 +942,30 @@ export default function StatsDashboard({ initialStats, user }) {
               </p>
             </div>
           ))}
+        </div>
+
+        {/* Desglose de ingresos: cremaciones + adicionales = total */}
+        <div className="rounded-xl border border-border-warm bg-background p-3.5 space-y-1.5 text-sm">
+          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="text-muted">Ingresos por cremaciones</span>
+            <span className="font-semibold text-ink tabular-nums">
+              {formatCLP(kpis?.ingresosCremaciones ?? kpis?.ingresosTotales ?? 0)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="text-muted">Ingresos por adicionales</span>
+            <span className="font-semibold text-gold-dark tabular-nums">
+              {formatCLP(
+                kpis?.ingresosAdicionales ?? adicionalesVendidos.totalMonto ?? 0
+              )}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-border-warm text-sm sm:text-base font-bold text-ink">
+            <span>Total ingresos</span>
+            <span className="tabular-nums">
+              {formatCLP(kpis?.ingresosTotales || 0)}
+            </span>
+          </div>
         </div>
       </section>
 

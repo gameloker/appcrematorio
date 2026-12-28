@@ -182,6 +182,32 @@ export default function AppShell({ user, children }) {
         </div>
       </header>
 
+      {/* Accesos rápidos móvil (Gastos y Veterinarias) */}
+      <div className="no-print md:hidden bg-surface/90 border-b border-border-warm px-3 py-1.5 flex items-center gap-2 overflow-x-auto">
+        <Link
+          href="/gastos"
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+            pathname.startsWith("/gastos")
+              ? "bg-gold-soft text-ink border-[#e6cf98]"
+              : "bg-background text-muted border-border-warm"
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5 text-gold-dark" />
+          Gastos
+        </Link>
+        <Link
+          href="/veterinarias"
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+            pathname.startsWith("/veterinarias")
+              ? "bg-gold-soft text-ink border-[#e6cf98]"
+              : "bg-background text-muted border-border-warm"
+          }`}
+        >
+          <Stethoscope className="w-3.5 h-3.5 text-gold-dark" />
+          Veterinarias
+        </Link>
+      </div>
+
       {/* Contenido principal */}
       <main className="flex-1 md:pl-64 pb-24 md:pb-10 print:pl-0 print:pb-0 min-w-0">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-6 print:p-0 print:max-w-none">

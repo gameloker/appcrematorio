@@ -62,3 +62,38 @@ export async function PATCH(request, context) {
     );
   }
 }
+
+export async function DELETE(request, context) {
+  const { user, error } = await requireApiSession();
+  if (error) return error;
+
+  if (user.rol !== "ADMIN") {
+    return Response.json(
+      { error: "Solo un administrador puede eliminar categorías." },
+      { status: 403 }
+    );
+  }
+
+  const { id } = await context.params;
+  try {
+    const prisma = getPrisma();
+    const gastosCount = await prisma.gasto.count({ where: { categoriaId: id } });
+    if (gastosCount > 0) {
+      return Response.json(
+        {
+          error: `No puedes eliminar esta categoría porque tiene ${gastosCount} gasto(s) asociado(s). Desactívala en su lugar.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    await prisma.categoriaGasto.delete({ where: { id } });
+    return Response.json({ ok: true });
+  } catch (err) {
+    console.error("Error eliminando categoría:", err);
+    return Response.json(
+      { error: "No se pudo eliminar la categoría." },
+      { status: 500 }
+    );
+  }
+}

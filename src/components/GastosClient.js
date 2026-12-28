@@ -26,6 +26,7 @@ import {
   Cell,
 } from "recharts";
 import { formatCLP, formatDateCL, getTodayCL } from "@/lib/formatters";
+import { useRealtimeSync, emitDataChange } from "@/lib/realtime";
 import { MEDIO_PAGO_LABEL } from "@/lib/constants";
 
 const GASTO_COLOR_OPTIONS = [
@@ -112,6 +113,10 @@ export default function GastosClient({ initialData, user }) {
     [periodo, categoriaFilter, search]
   );
 
+  useRealtimeSync(() => {
+    fetchGastos();
+  }, ["all", "gastos"]);
+
   function handleOpenNew() {
     setFormError("");
     const firstActive = data.categorias.find((c) => c.activa);
@@ -145,6 +150,7 @@ export default function GastosClient({ initialData, user }) {
         return;
       }
       setShowNewModal(false);
+      emitDataChange("gastos");
       await fetchGastos();
     } catch {
       setFormError("Error de conexión al guardar el gasto.");
@@ -163,6 +169,7 @@ export default function GastosClient({ initialData, user }) {
     }
     const res = await fetch(`/api/gastos/${gasto.id}`, { method: "DELETE" });
     if (res.ok) {
+      emitDataChange("gastos");
       await fetchGastos();
     } else {
       const json = await res.json().catch(() => ({}));
@@ -190,6 +197,7 @@ export default function GastosClient({ initialData, user }) {
         return;
       }
       setNewCatName("");
+      emitDataChange("gastos");
       await fetchGastos();
     } finally {
       setCatSaving(false);
@@ -225,6 +233,7 @@ export default function GastosClient({ initialData, user }) {
         return;
       }
       setNewSubByCat((prev) => ({ ...prev, [categoriaId]: "" }));
+      emitDataChange("gastos");
       await fetchGastos();
     } finally {
       setCatSaving(false);
@@ -239,7 +248,46 @@ export default function GastosClient({ initialData, user }) {
       body: JSON.stringify({ activa: !sub.activa }),
     });
     if (res.ok) {
+      emitDataChange("gastos");
       await fetchGastos();
+    }
+  }
+
+  async function handleDeleteCategoria(cat) {
+    if (
+      !window.confirm(
+        `¿Eliminar la categoría "${cat.nombre}"? Solo es posible si no tiene gastos asociados.`
+      )
+    ) {
+      return;
+    }
+    setCatError("");
+    const res = await fetch(`/api/gastos/categorias/${cat.id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      emitDataChange("gastos");
+      await fetchGastos();
+    } else {
+      setCatError(json.error || "No se pudo eliminar la categoría.");
+    }
+  }
+
+  async function handleDeleteSubcategoria(sub) {
+    if (!window.confirm(`¿Eliminar la subcategoría "${sub.nombre}"?`)) {
+      return;
+    }
+    setCatError("");
+    const res = await fetch(`/api/gastos/subcategorias/${sub.id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok) {
+      emitDataChange("gastos");
+      await fetchGastos();
+    } else {
+      setCatError(json.error || "No se pudo eliminar la subcategoría.");
     }
   }
 
@@ -531,68 +579,43 @@ export default function GastosClient({ initialData, user }) {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-muted/70 text-[11px] uppercase tracking-wider text-muted text-left">
-                <tr>
-                  <th className="px-4 py-2.5">Fecha</th>
-                  <th className="px-4 py-2.5">Categoría</th>
-                  <th className="px-4 py-2.5">Detalle / Proveedor</th>
-                  <th className="px-4 py-2.5">Pago</th>
-                  <th className="px-4 py-2.5 text-right">Monto</th>
-                  <th className="px-4 py-2.5 w-10"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-warm">
-                {data.gastos.map((g) => {
-                  const canDelete = isAdmin || g.creadoPorId === user?.id;
-                  return (
-                    <tr key={g.id} className="hover:bg-background/60">
-                      <td className="px-4 py-3 text-xs tabular-nums whitespace-nowrap text-muted">
-                        {formatDateCL(g.fecha)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{
-                              backgroundColor: g.categoria?.color || "#7C6F64",
-                            }}
-                          />
-                          <div>
-                            <p className="text-xs font-semibold text-ink">
-                              {g.categoria?.nombre || "—"}
-                            </p>
-                            {g.subcategoria && (
-                              <p className="text-[11px] text-muted">
-                                {g.subcategoria.nombre}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 min-w-[160px]">
-                        <p className="text-xs font-medium text-ink">
-                          {g.descripcion || g.proveedor || "Sin detalle"}
-                        </p>
-                        {(g.proveedor && g.descripcion) || g.comprobante ? (
-                          <p className="text-[11px] text-muted">
-                            {[
-                              g.proveedor && g.descripcion ? g.proveedor : "",
-                              g.comprobante ? `Doc: ${g.comprobante}` : "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
+          <>
+            {/* Vista tarjetas en móvil */}
+            <div className="md:hidden divide-y divide-border-warm">
+              {data.gastos.map((g) => {
+                const canDelete = isAdmin || g.creadoPorId === user?.id;
+                return (
+                  <div key={g.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: g.categoria?.color || "#7C6F64",
+                          }}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-ink truncate">
+                            {g.categoria?.nombre || "—"}
+                            {g.subcategoria ? (
+                              <span className="font-normal text-muted">
+                                {" "}
+                                · {g.subcategoria.nombre}
+                              </span>
+                            ) : null}
                           </p>
-                        ) : null}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-muted whitespace-nowrap">
-                        {g.medioPago ? MEDIO_PAGO_LABEL[g.medioPago] : "—"}
-                      </td>
-                      <td className="px-4 py-3 text-xs font-bold text-ink text-right tabular-nums whitespace-nowrap">
-                        {formatCLP(g.monto)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
+                          <p className="text-xs text-muted truncate">
+                            {formatDateCL(g.fecha)}
+                            {g.medioPago
+                              ? ` · ${MEDIO_PAGO_LABEL[g.medioPago]}`
+                              : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-sm font-bold text-ink tabular-nums">
+                          {formatCLP(g.monto)}
+                        </span>
                         {canDelete && (
                           <button
                             type="button"
@@ -600,16 +623,108 @@ export default function GastosClient({ initialData, user }) {
                             aria-label="Eliminar gasto"
                             className="p-1.5 rounded-lg text-muted hover:text-[#9e4f4f] hover:bg-[#fbf1f1] transition cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                    {(g.descripcion || g.proveedor || g.comprobante) && (
+                      <p className="text-xs text-muted pl-4">
+                        {[
+                          g.descripcion,
+                          g.proveedor,
+                          g.comprobante ? `Doc: ${g.comprobante}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Vista tabla en escritorio */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-surface-muted/70 text-[11px] uppercase tracking-wider text-muted text-left">
+                  <tr>
+                    <th className="px-4 py-2.5">Fecha</th>
+                    <th className="px-4 py-2.5">Categoría</th>
+                    <th className="px-4 py-2.5">Detalle / Proveedor</th>
+                    <th className="px-4 py-2.5">Pago</th>
+                    <th className="px-4 py-2.5 text-right">Monto</th>
+                    <th className="px-4 py-2.5 w-10"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-warm">
+                  {data.gastos.map((g) => {
+                    const canDelete = isAdmin || g.creadoPorId === user?.id;
+                    return (
+                      <tr key={g.id} className="hover:bg-background/60">
+                        <td className="px-4 py-3 text-xs tabular-nums whitespace-nowrap text-muted">
+                          {formatDateCL(g.fecha)}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: g.categoria?.color || "#7C6F64",
+                              }}
+                            />
+                            <div>
+                              <p className="text-xs font-semibold text-ink">
+                                {g.categoria?.nombre || "—"}
+                              </p>
+                              {g.subcategoria && (
+                                <p className="text-[11px] text-muted">
+                                  {g.subcategoria.nombre}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 min-w-[160px]">
+                          <p className="text-xs font-medium text-ink">
+                            {g.descripcion || g.proveedor || "Sin detalle"}
+                          </p>
+                          {(g.proveedor && g.descripcion) || g.comprobante ? (
+                            <p className="text-[11px] text-muted">
+                              {[
+                                g.proveedor && g.descripcion ? g.proveedor : "",
+                                g.comprobante ? `Doc: ${g.comprobante}` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted whitespace-nowrap">
+                          {g.medioPago ? MEDIO_PAGO_LABEL[g.medioPago] : "—"}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-bold text-ink text-right tabular-nums whitespace-nowrap">
+                          {formatCLP(g.monto)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteGasto(g)}
+                              aria-label="Eliminar gasto"
+                              className="p-1.5 rounded-lg text-muted hover:text-[#9e4f4f] hover:bg-[#fbf1f1] transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -921,45 +1036,70 @@ export default function GastosClient({ initialData, user }) {
                         )}
                       </div>
                       {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCategoria(cat)}
-                          className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
-                          title={cat.activa ? "Desactivar" : "Activar"}
-                        >
-                          {cat.activa ? (
-                            <Eye className="w-4 h-4" />
-                          ) : (
-                            <EyeOff className="w-4 h-4" />
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCategoria(cat)}
+                            className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
+                            title={cat.activa ? "Desactivar" : "Activar"}
+                          >
+                            {cat.activa ? (
+                              <Eye className="w-4 h-4" />
+                            ) : (
+                              <EyeOff className="w-4 h-4" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategoria(cat)}
+                            className="p-1.5 rounded-lg text-muted hover:text-[#9e4f4f] hover:bg-[#fbf1f1] cursor-pointer"
+                            title="Eliminar categoría"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       {(cat.subcategorias || []).map((sub) => (
-                        <button
+                        <span
                           key={sub.id}
-                          type="button"
-                          disabled={!isAdmin}
-                          onClick={() =>
-                            isAdmin && handleToggleSubcategoria(sub)
-                          }
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition ${
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs border transition ${
                             sub.activa
                               ? "bg-gold-soft border-[#e3cd96] text-ink"
                               : "bg-surface-muted border-border-warm text-muted line-through"
-                          } ${isAdmin ? "cursor-pointer" : "cursor-default"}`}
-                          title={
-                            isAdmin
-                              ? sub.activa
-                                ? "Clic para ocultar"
-                                : "Clic para activar"
-                              : ""
-                          }
+                          }`}
                         >
-                          {sub.nombre}
-                        </button>
+                          <button
+                            type="button"
+                            disabled={!isAdmin}
+                            onClick={() =>
+                              isAdmin && handleToggleSubcategoria(sub)
+                            }
+                            className={isAdmin ? "cursor-pointer" : "cursor-default"}
+                            title={
+                              isAdmin
+                                ? sub.activa
+                                  ? "Clic para ocultar"
+                                  : "Clic para activar"
+                                : ""
+                            }
+                          >
+                            {sub.nombre}
+                          </button>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSubcategoria(sub)}
+                              aria-label={`Eliminar ${sub.nombre}`}
+                              title="Eliminar subcategoría"
+                              className="text-muted hover:text-[#9e4f4f] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
                       ))}
                       {(cat.subcategorias || []).length === 0 && (
                         <span className="text-[11px] text-muted italic">

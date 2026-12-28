@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
-import { BRAND } from "@/lib/constants";
+import { BRAND, ADICIONAL_LABEL } from "@/lib/constants";
 import {
   formatCLP,
   formatDateCL,
@@ -727,16 +727,17 @@ export async function generateActaPdf(acta) {
   });
 
   // === Nota importante ===
-  y = petBoxBottom - 16;
+  y = petBoxBottom - 14;
   const disclaimerBody = BRAND.disclaimer.replace(/^Importante:\s*/i, "");
+  const disclaimerFontSize = 8;
   const disclaimerLines = wrapText(
     `Importante: ${disclaimerBody}`,
-    fontRegular,
-    9,
-    CONTENT_WIDTH - 24,
+    fontBold,
+    disclaimerFontSize,
+    CONTENT_WIDTH - 28,
     3
   );
-  const noteHeight = Math.max(32, disclaimerLines.length * 13 + 12);
+  const noteHeight = Math.max(28, disclaimerLines.length * 12 + 12);
   page.drawRectangle({
     x: LEFT,
     y: y - noteHeight,
@@ -747,18 +748,24 @@ export async function generateActaPdf(acta) {
     borderWidth: 0.9,
   });
   disclaimerLines.forEach((line, idx) => {
-    const lineW = fontRegular.widthOfTextAtSize(line, 9);
+    const f = idx === 0 ? fontBold : fontRegular;
+    const lineW = f.widthOfTextAtSize(line, disclaimerFontSize);
     page.drawText(line, {
       x: LEFT + (CONTENT_WIDTH - lineW) / 2,
-      y: y - 16 - idx * 12.5,
-      size: 9,
-      font: idx === 0 ? fontBold : fontRegular,
+      y: y - 15 - idx * 12,
+      size: disclaimerFontSize,
+      font: f,
       color: COLORS.ink,
     });
   });
 
   // === Observaciones adicionales ===
-  y -= noteHeight + 24;
+  const adicionalesList = Array.isArray(acta.adicionales)
+    ? acta.adicionales
+    : [];
+  const hasAdicionales = adicionalesList.length > 0;
+
+  y -= noteHeight + 18;
   page.drawText("OBSERVACIONES ADICIONALES:", {
     x: LEFT,
     y,
@@ -770,20 +777,20 @@ export async function generateActaPdf(acta) {
   const obsLines = wrapText(
     acta.observaciones || "",
     fontRegular,
-    9.5,
+    9,
     CONTENT_WIDTH - 8,
-    5
+    hasAdicionales ? 2 : 4
   );
-  const obsLineHeight = 14;
-  const obsMinRows = 4;
+  const obsLineHeight = 12;
+  const obsMinRows = hasAdicionales ? 1 : 3;
   const obsRows = Math.max(obsMinRows, obsLines.length);
-  const obsBottomY = y - 12 - obsRows * obsLineHeight;
+  const obsBottomY = y - 10 - obsRows * obsLineHeight;
 
   obsLines.forEach((line, idx) => {
     page.drawText(line, {
       x: LEFT + 2,
-      y: y - 18 - idx * obsLineHeight,
-      size: 9.5,
+      y: y - 16 - idx * obsLineHeight,
+      size: 9,
       font: fontRegular,
       color: COLORS.ink,
     });
@@ -796,13 +803,76 @@ export async function generateActaPdf(acta) {
     color: COLORS.ink,
   });
 
+  // === Detalle de valores (si incluye adicionales) ===
+  let afterObsY = obsBottomY;
+  if (hasAdicionales) {
+    const detTopY = obsBottomY - 10;
+    const rowH = 12.5;
+    const totalRows = 1 + adicionalesList.length; // servicio + adicionales
+    const detHeight = 18 + totalRows * rowH + 18;
+    const detBottomY = detTopY - detHeight;
+
+    page.drawRectangle({
+      x: LEFT,
+      y: detBottomY,
+      width: CONTENT_WIDTH,
+      height: detHeight,
+      color: COLORS.goldSoft,
+      borderColor: COLORS.ink,
+      borderWidth: 1.1,
+    });
+
+    page.drawText("DETALLE DE VALORES", {
+      x: LEFT + 12,
+      y: detTopY - 12,
+      size: 7.5,
+      font: fontBold,
+      color: COLORS.ink,
+    });
+
+    let dy = detTopY - 25;
+    const drawDetRow = (label, amount, bold = false) => {
+      const f = bold ? fontBold : fontRegular;
+      const sz = bold ? 9 : 8.2;
+      const lText = sanitizeText(label);
+      const aText = sanitizeText(`${formatCLP(amount)}.-`);
+      page.drawText(lText, { x: LEFT + 12, y: dy, size: sz, font: f, color: COLORS.ink });
+      const aw = f.widthOfTextAtSize(aText, sz);
+      page.drawText(aText, { x: RIGHT - 12 - aw, y: dy, size: sz, font: f, color: COLORS.ink });
+    };
+
+    drawDetRow("Servicio de cremación", Number(acta.valorServicio) || 0);
+    dy -= rowH;
+
+    let totalAdic = 0;
+    for (const item of adicionalesList) {
+      const val = Number(item?.valor) || 0;
+      totalAdic += val;
+      drawDetRow(ADICIONAL_LABEL[item.tipo] || item.tipo, val);
+      dy -= rowH;
+    }
+
+    page.drawLine({
+      start: { x: LEFT + 12, y: dy + 7 },
+      end: { x: RIGHT - 12, y: dy + 7 },
+      thickness: 1,
+      color: COLORS.ink,
+    });
+    dy -= 4;
+    drawDetRow("TOTAL", (Number(acta.valorServicio) || 0) + totalAdic, true);
+
+    afterObsY = detBottomY;
+  }
+
   // === Firmas ===
   const sigColGap = 44;
   const sigColW = (CONTENT_WIDTH - sigColGap) / 2;
   const sigLeftX = LEFT;
   const sigRightX = LEFT + sigColW + sigColGap;
-  const footerLineY = OUTER_MARGIN + 74; // ~102 pt
-  const sigLineY = Math.max(footerLineY + 34, Math.min(148, obsBottomY - 82));
+  const footerLineY = OUTER_MARGIN + 58; // ~86 pt
+  const sigLineY = footerLineY + 28; // ~114 pt
+  const availableAboveSig = Math.max(24, afterObsY - sigLineY - 12);
+  const imgBoxH = Math.min(hasAdicionales ? 46 : 62, availableAboveSig);
 
   const [clientSigImg, receptorSigImg] = await Promise.all([
     embedSignatureImage(pdfDoc, acta.firmaCliente),
@@ -810,7 +880,6 @@ export async function generateActaPdf(acta) {
   ]);
 
   function drawSignatureBlock(x, image, title, subtitle) {
-    const imgBoxH = 66;
     const imgBoxW = sigColW - 12;
     if (image) {
       const scaled = image.scaleToFit(imgBoxW, imgBoxH);

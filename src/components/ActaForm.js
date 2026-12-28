@@ -17,6 +17,9 @@ import {
   X,
   Eye,
   EyeOff,
+  Pencil,
+  Trash2,
+  Check,
 } from "lucide-react";
 import SignaturePad from "@/components/SignaturePad";
 import {
@@ -37,6 +40,7 @@ import {
   getNowTimeCL,
   getTodayCL,
 } from "@/lib/formatters";
+import { emitDataChange } from "@/lib/realtime";
 
 export default function ActaForm({
   mode = "create",
@@ -111,6 +115,8 @@ export default function ActaForm({
   const [newAdicName, setNewAdicName] = useState("");
   const [adicSaving, setAdicSaving] = useState(false);
   const [adicError, setAdicError] = useState("");
+  const [editingAdicId, setEditingAdicId] = useState(null);
+  const [editingAdicName, setEditingAdicName] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -147,6 +153,7 @@ export default function ActaForm({
       }
       setNewAdicName("");
       setTiposAdicional((prev) => [...prev, json.tipo]);
+      emitDataChange("adicionales");
     } catch {
       setAdicError("Error de conexión al crear el adicional.");
     } finally {
@@ -166,8 +173,63 @@ export default function ActaForm({
       setTiposAdicional((prev) =>
         prev.map((t) => (t.id === json.tipo.id ? json.tipo : t))
       );
+      emitDataChange("adicionales");
     } else {
       setAdicError(json.error || "No se pudo actualizar el adicional.");
+    }
+  }
+
+  async function handleSaveEditAdicional(id) {
+    const nombre = editingAdicName.trim();
+    if (!nombre) return;
+    setAdicError("");
+    setAdicSaving(true);
+    try {
+      const res = await fetch(`/api/adicionales/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAdicError(json.error || "No se pudo modificar el adicional.");
+        return;
+      }
+      setTiposAdicional((prev) =>
+        prev.map((t) => (t.id === id ? json.tipo : t))
+      );
+      setEditingAdicId(null);
+      setEditingAdicName("");
+      emitDataChange("adicionales");
+    } catch {
+      setAdicError("Error de conexión al modificar el adicional.");
+    } finally {
+      setAdicSaving(false);
+    }
+  }
+
+  async function handleDeleteAdicional(tipo) {
+    if (
+      !window.confirm(
+        `¿Eliminar el adicional "${tipo.nombre}"? Las actas previas conservarán su registro.`
+      )
+    ) {
+      return;
+    }
+    setAdicError("");
+    try {
+      const res = await fetch(`/api/adicionales/${tipo.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAdicError(json.error || "No se pudo eliminar el adicional.");
+        return;
+      }
+      setTiposAdicional((prev) => prev.filter((t) => t.id !== tipo.id));
+      emitDataChange("adicionales");
+    } catch {
+      setAdicError("Error de conexión al eliminar el adicional.");
     }
   }
 
@@ -924,21 +986,86 @@ export default function ActaForm({
                             : "bg-surface-muted/60 opacity-70"
                         }`}
                       >
-                        <span className="text-sm font-medium text-ink truncate">
-                          {tipo.nombre}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleAdicional(tipo)}
-                          className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
-                          title={tipo.activo ? "Desactivar" : "Activar"}
-                        >
-                          {tipo.activo ? (
-                            <Eye className="w-4 h-4" />
-                          ) : (
-                            <EyeOff className="w-4 h-4" />
-                          )}
-                        </button>
+                        {editingAdicId === tipo.id ? (
+                          <>
+                            <input
+                              type="text"
+                              value={editingAdicName}
+                              onChange={(e) =>
+                                setEditingAdicName(e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSaveEditAdicional(tipo.id);
+                                }
+                              }}
+                              className="flex-1 min-w-0 rounded-lg border border-gold bg-background px-2.5 py-1 text-sm outline-none"
+                              autoFocus
+                            />
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={adicSaving}
+                                onClick={() => handleSaveEditAdicional(tipo.id)}
+                                className="p-1.5 rounded-lg text-[#3d6b52] hover:bg-[#edf4f0] cursor-pointer"
+                                title="Guardar"
+                              >
+                                <Check className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAdicId(null);
+                                  setEditingAdicName("");
+                                }}
+                                className="p-1.5 rounded-lg text-muted hover:bg-surface-muted cursor-pointer"
+                                title="Cancelar"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-sm font-medium text-ink truncate">
+                              {tipo.nombre}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleAdicional(tipo)}
+                                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
+                                title={tipo.activo ? "Desactivar" : "Activar"}
+                              >
+                                {tipo.activo ? (
+                                  <Eye className="w-4 h-4" />
+                                ) : (
+                                  <EyeOff className="w-4 h-4" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingAdicId(tipo.id);
+                                  setEditingAdicName(tipo.nombre);
+                                }}
+                                className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted cursor-pointer"
+                                title="Editar"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAdicional(tipo)}
+                                className="p-1.5 rounded-lg text-muted hover:text-[#9e4f4f] hover:bg-[#fbf1f1] cursor-pointer"
+                                title="Eliminar"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     ))}
                   </div>

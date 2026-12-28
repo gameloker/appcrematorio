@@ -60,3 +60,28 @@ export async function PATCH(request, context) {
     );
   }
 }
+
+export async function DELETE(request, context) {
+  const { user, error } = await requireApiSession();
+  if (error) return error;
+
+  if (user.rol !== "ADMIN") {
+    return Response.json(
+      { error: "Solo un administrador puede eliminar adicionales." },
+      { status: 403 }
+    );
+  }
+
+  const { id } = await context.params;
+  try {
+    const prisma = getPrisma();
+    await prisma.tipoAdicional.delete({ where: { id } });
+    return Response.json({ ok: true });
+  } catch (err) {
+    console.error("Error eliminando adicional:", err);
+    return Response.json(
+      { error: "No se pudo eliminar el adicional." },
+      { status: 500 }
+    );
+  }
+}

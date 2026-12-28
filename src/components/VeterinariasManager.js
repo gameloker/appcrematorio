@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Stethoscope, Search, Loader2, CheckCircle2 } from "lucide-react";
+import {
+  Plus,
+  Stethoscope,
+  Search,
+  Loader2,
+  CheckCircle2,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
+import { emitDataChange } from "@/lib/realtime";
 
 export default function VeterinariasManager({ initialItems = [] }) {
   const [items, setItems] = useState(initialItems);
@@ -13,6 +23,50 @@ export default function VeterinariasManager({ initialItems = [] }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
+  const [editingId, setEditingId] = useState(null);
+
+  function startEdit(vet) {
+    setEditingId(vet.id);
+    setNombre(vet.nombre || "");
+    setTelefono(vet.telefono || "");
+    setDireccion(vet.direccion || "");
+    setContacto(vet.contacto || "");
+    setError("");
+    setOkMsg("");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setNombre("");
+    setTelefono("");
+    setDireccion("");
+    setContacto("");
+  }
+
+  async function handleDelete(vet) {
+    if (
+      !window.confirm(
+        `¿Eliminar la veterinaria "${vet.nombre}"? Las actas previas conservarán el nombre en texto.`
+      )
+    ) {
+      return;
+    }
+    setError("");
+    setOkMsg("");
+    try {
+      const res = await fetch(`/api/veterinarias/${vet.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "No se pudo eliminar");
+      setItems((prev) => prev.filter((item) => item.id !== vet.id));
+      if (editingId === vet.id) cancelEdit();
+      emitDataChange("veterinarias");
+      setOkMsg(`Veterinaria "${vet.nombre}" eliminada.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function handleCreate(e) {
     e.preventDefault();
@@ -20,23 +74,34 @@ export default function VeterinariasManager({ initialItems = [] }) {
     setError("");
     setOkMsg("");
     try {
-      const res = await fetch("/api/veterinarias", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre, telefono, direccion, contacto }),
-      });
+      const isEditing = Boolean(editingId);
+      const res = await fetch(
+        isEditing ? `/api/veterinarias/${editingId}` : "/api/veterinarias",
+        {
+          method: isEditing ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nombre, telefono, direccion, contacto }),
+        }
+      );
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "No se pudo guardar");
-      setItems((prev) =>
-        [...prev, { ...json.veterinaria, _count: { actas: 0 } }].sort((a, b) =>
-          a.nombre.localeCompare(b.nombre)
-        )
-      );
-      setNombre("");
-      setTelefono("");
-      setDireccion("");
-      setContacto("");
-      setOkMsg(`Veterinaria "${json.veterinaria.nombre}" agregada.`);
+      if (isEditing) {
+        setItems((prev) =>
+          prev
+            .map((item) => (item.id === editingId ? json.veterinaria : item))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre))
+        );
+        setOkMsg(`Veterinaria "${json.veterinaria.nombre}" actualizada.`);
+      } else {
+        setItems((prev) =>
+          [...prev, { ...json.veterinaria, _count: { actas: 0 } }].sort((a, b) =>
+            a.nombre.localeCompare(b.nombre)
+          )
+        );
+        setOkMsg(`Veterinaria "${json.veterinaria.nombre}" agregada.`);
+      }
+      cancelEdit();
+      emitDataChange("veterinarias");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -64,11 +129,27 @@ export default function VeterinariasManager({ initialItems = [] }) {
         onSubmit={handleCreate}
         className="bg-surface border border-border-warm rounded-2xl p-4 sm:p-5 space-y-4"
       >
-        <div className="flex items-center gap-2">
-          <Plus className="w-4 h-4 text-gold-dark" />
-          <h2 className="font-semibold text-base text-ink">
-            Nueva veterinaria
-          </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {editingId ? (
+              <Pencil className="w-4 h-4 text-gold-dark" />
+            ) : (
+              <Plus className="w-4 h-4 text-gold-dark" />
+            )}
+            <h2 className="font-semibold text-base text-ink">
+              {editingId ? "Editar veterinaria" : "Nueva veterinaria"}
+            </h2>
+          </div>
+          {editingId && (
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Cancelar
+            </button>
+          )}
         </div>
 
         {error && (
@@ -126,7 +207,7 @@ export default function VeterinariasManager({ initialItems = [] }) {
             ) : (
               <Plus className="w-4 h-4 text-[#f1cb77]" />
             )}
-            Guardar veterinaria
+            {editingId ? "Guardar cambios" : "Guardar veterinaria"}
           </button>
         </div>
       </form>
@@ -157,7 +238,7 @@ export default function VeterinariasManager({ initialItems = [] }) {
             {filtered.map((v) => (
               <div
                 key={v.id}
-                className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 sm:px-5 py-3.5"
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-sm text-ink truncate">
@@ -169,10 +250,30 @@ export default function VeterinariasManager({ initialItems = [] }) {
                       .join(" · ") || "Sin datos de contacto"}
                   </p>
                 </div>
-                <span className="shrink-0 tabular-nums text-xs font-semibold px-2.5 py-1 rounded-full bg-gold-soft text-gold-dark border border-[#e6cf98]">
-                  {v._count?.actas || 0}{" "}
-                  {(v._count?.actas || 0) === 1 ? "acta" : "actas"}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="tabular-nums text-xs font-semibold px-2.5 py-1 rounded-full bg-gold-soft text-gold-dark border border-[#e6cf98]">
+                    {v._count?.actas || 0}{" "}
+                    {(v._count?.actas || 0) === 1 ? "acta" : "actas"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => startEdit(v)}
+                    aria-label={`Editar ${v.nombre}`}
+                    title="Editar veterinaria"
+                    className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-surface-muted transition cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(v)}
+                    aria-label={`Eliminar ${v.nombre}`}
+                    title="Eliminar veterinaria"
+                    className="p-1.5 rounded-lg text-muted hover:text-[#9e4f4f] hover:bg-[#fbf1f1] transition cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

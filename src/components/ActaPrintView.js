@@ -21,6 +21,7 @@ import {
 import PetMemoriesLogo from "@/components/PetMemoriesLogo";
 import {
   BRAND,
+  ADICIONAL_LABEL,
   ESTADOS_OPERATIVOS,
   ESTADO_OPERATIVO_LABEL,
   ESTADO_OPERATIVO_COLOR,
@@ -37,6 +38,7 @@ import {
   formatFolio,
   formatWeight,
 } from "@/lib/formatters";
+import { emitDataChange } from "@/lib/realtime";
 
 export default function ActaPrintView({ initialActa, canEdit }) {
   const router = useRouter();
@@ -221,6 +223,7 @@ export default function ActaPrintView({ initialActa, canEdit }) {
         pdfFileRef.current = null;
         setPdfNotice("");
         setActa(json.acta);
+        emitDataChange("actas");
         router.refresh();
       } else {
         alert(json.error || "No se pudo cambiar el estado del acta.");
@@ -244,6 +247,7 @@ export default function ActaPrintView({ initialActa, canEdit }) {
       const json = await res.json();
       if (res.ok && json.acta) {
         setActa(json.acta);
+        emitDataChange("actas");
         router.refresh();
       } else {
         alert(json.error || "No se pudo actualizar el estado operativo.");
@@ -268,6 +272,7 @@ export default function ActaPrintView({ initialActa, canEdit }) {
       const json = await res.json();
       if (res.ok && json.acta) {
         setActa(json.acta);
+        emitDataChange("actas");
         router.refresh();
       } else {
         alert(json.error || "No se pudo actualizar el pago.");
@@ -662,6 +667,44 @@ export default function ActaPrintView({ initialActa, canEdit }) {
             {acta.observaciones || " "}
           </div>
         </section>
+
+        {/* Detalle de valores (solo si existen adicionales) */}
+        {Array.isArray(acta.adicionales) && acta.adicionales.length > 0 && (() => {
+          const totalAdicionales = acta.adicionales.reduce(
+            (sum, item) => sum + (Number(item?.valor) || 0),
+            0
+          );
+          const totalGeneral = (Number(acta.valorServicio) || 0) + totalAdicionales;
+
+          return (
+            <section className="border-2 border-ink rounded-lg p-3.5 text-sm space-y-1.5 bg-[#faf8f4]/70 print:bg-white">
+              <p className="font-semibold uppercase text-xs tracking-wide pb-1 border-b border-ink/30">
+                Detalle de valores
+              </p>
+              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                <span>Servicio de cremación</span>
+                <span className="font-medium tabular-nums">
+                  {formatCLP(acta.valorServicio)}.-
+                </span>
+              </div>
+              {acta.adicionales.map((item, idx) => (
+                <div
+                  key={`${item.tipo}-${idx}`}
+                  className="flex items-center justify-between gap-2 text-xs sm:text-sm"
+                >
+                  <span>{ADICIONAL_LABEL[item.tipo] || item.tipo}</span>
+                  <span className="font-medium tabular-nums">
+                    {formatCLP(item.valor || 0)}.-
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t-2 border-ink font-bold text-sm sm:text-base">
+                <span>TOTAL</span>
+                <span className="tabular-nums">{formatCLP(totalGeneral)}.-</span>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Firmas */}
         <section className="grid grid-cols-2 gap-6 sm:gap-12 pt-5 pb-2">
